@@ -4,7 +4,7 @@
 #
 #   scripts/validate-icons.sh <path-to-pixr> apple     # macOS with Xcode: actool, iconutil
 #   scripts/validate-icons.sh <path-to-pixr> android   # Android SDK: aapt2
-set -euo pipefail
+set -Eeuo pipefail
 
 bin="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 target="$2"
