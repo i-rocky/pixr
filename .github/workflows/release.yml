@@ -164,16 +164,28 @@ jobs:
           (cd "$TMP_DIR" && zip -9 "$GITHUB_WORKSPACE/dist/pixr-windows-x86_64-v${VER}.zip" pixr.exe)
           rm -rf "$TMP_DIR"
 
-      - name: Checksums
+      # Release assets are uploaded flat, so collect them into one directory
+      # and checksum bare file names: `sha256sum -c SHA256SUMS.txt` then works
+      # next to the downloaded files.
+      - name: Collect assets and checksums
         shell: bash
         run: |
           set -euo pipefail
-          (cd dist && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          mkdir release
+          find dist -type f -print0 | while IFS= read -r -d '' f; do
+            name=$(basename "$f")
+            if [ -e "release/$name" ]; then
+              echo "::error::duplicate asset name: $name"; exit 1
+            fi
+            cp "$f" "release/$name"
+          done
+          (cd release && sha256sum -- * > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+          ls -l release
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v3
         with:
-          files: dist/**/*
+          files: release/*
           generate_release_notes: true
 
   apt:
