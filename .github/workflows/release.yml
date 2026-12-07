@@ -6,8 +6,20 @@ on:
       - "v*"
 
 jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test -count=1 ./...
+
   build:
     name: Build (${{ matrix.goos }} ${{ matrix.goarch }})
+    needs: test
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -30,10 +42,10 @@ jobs:
             goarch: amd64
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
 
@@ -61,12 +73,21 @@ jobs:
         env:
           GOOS: ${{ steps.target.outputs.goos }}
           GOARCH: ${{ matrix.goarch }}
-          CGO_ENABLED: 1
         run: |
-          OUTDIR="dist"
-          mkdir -p "$OUTDIR"
-          BIN="${{ steps.target.outputs.artifact }}${{ steps.target.outputs.binext }}"
-          go build -ldflags "-X github.com/i-rocky/pixr/cmd.version=${{ steps.target.outputs.version }}" -o "$OUTDIR/$BIN" .
+          scripts/build-release.sh \
+            "dist/${{ steps.target.outputs.artifact }}${{ steps.target.outputs.binext }}" \
+            "${{ steps.target.outputs.version }}"
+
+      - name: Check linking
+        if: matrix.goos != 'windows'
+        shell: bash
+        run: scripts/check-linking.sh "dist/${{ steps.target.outputs.artifact }}"
+
+      - name: Smoke test
+        # The darwin/amd64 binary is cross-compiled on an arm64 runner and can't run there.
+        if: matrix.goos != 'darwin' || matrix.goarch == 'arm64'
+        shell: bash
+        run: scripts/smoke.sh "dist/${{ steps.target.outputs.artifact }}${{ steps.target.outputs.binext }}"
 
       - name: Build deb package
         if: matrix.goos == 'linux'
@@ -90,13 +111,14 @@ jobs:
             echo "Maintainer: Rocky <smrockypk@gmail.com>"
             echo "Homepage: https://i-rocky.github.io/pixr/"
             echo "Description: Cross-platform CLI image manipulation tool"
-            echo " Pixr resizes, crops, pads, and converts images between"
-            echo " formats (JPEG, PNG, GIF) from the command line."
+            echo " Pixr resizes (fit, fill, stretch), pads and converts images between"
+            echo " JPEG, PNG, GIF, BMP, TIFF, WebP, AVIF, JPEG XL, ICO and ICNS, and"
+            echo " reads HEIC/HEIF. Animated GIF, WebP and AVIF keep every frame."
           } > "$pkgroot/DEBIAN/control"
           dpkg-deb --build --root-owner-group "$pkgroot" "dist/pixr_${DEBVER}_${DEBARCH}.deb"
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.target.outputs.artifact }}
           path: dist/${{ steps.target.outputs.artifact }}${{ steps.target.outputs.binext }}
@@ -104,7 +126,7 @@ jobs:
 
       - name: Upload deb artifact
         if: matrix.goos == 'linux'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: pixr-deb-${{ matrix.goarch }}
           path: dist/pixr_*_${{ matrix.goarch }}.deb
@@ -117,10 +139,17 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
       - name: Download artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: dist
+
+      - name: Check linking of every binary
+        shell: bash
+        run: scripts/check-linking.sh dist/pixr-linux-*/pixr-* dist/pixr-windows-*/pixr-*.exe
 
       - name: Package windows zip
         shell: bash
@@ -142,6 +171,7 @@ jobs:
           (cd dist && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
 
       - name: Publish GitHub release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: dist/**/*
+          generate_release_notes: true

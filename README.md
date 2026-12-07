@@ -1,14 +1,18 @@
 # Pixr - Image Manipulation Tool
 
-Pixr is a cross-platform CLI tool for image manipulation written in Go. It can resize, crop, pad, and convert images between formats.
+Pixr is a cross-platform CLI tool for image manipulation written in Go. It resizes (fit, fill, stretch), pads and converts images between formats.
 
 ## Features
 
-- Resize images with different modes (fit, fill, stretch)
-- Convert between common image formats (JPEG, PNG, GIF)
-- Adjust output quality for lossy output formats
-- Customize padding color
-- Cross-platform support
+- Convert between JPEG, PNG, GIF, BMP, TIFF, WebP, AVIF, JPEG XL, ICO and ICNS; read HEIC/HEIF
+- Resize with three modes (fit, fill, stretch), scaling up or down
+- Keep the original size, or give just a width or a height to keep the aspect ratio
+- Animated GIF, WebP and AVIF keep every frame, with their timing
+- Apply EXIF (JPEG, WebP) and HEIF/AVIF rotation so photos come out upright
+- Handle transparency: kept where the format supports it, filled with the pad color where it doesn't
+- Carry ICC color profiles from JPEG/PNG input to JPEG/PNG output
+- Never leaves a partial or empty file behind when something fails
+- Self-contained binaries for Linux, macOS and Windows (static on Linux and Windows)
 
 ## Installation
 
@@ -50,104 +54,109 @@ sudo apt update && sudo apt install pixr
 go install github.com/i-rocky/pixr@latest
 ```
 
+HEIC/HEIF support is built with cgo, so `go install` and source builds need a C compiler (for example `gcc` or Xcode's command line tools). Without one (`CGO_ENABLED=0`), pixr builds without HEIC support and everything else works the same. On Windows with MinGW, also set `CGO_CFLAGS` and `CGO_CXXFLAGS` to `-O2 -g -DLIBDE265_STATIC_BUILD`.
+
 ## Usage
 
-Basic usage:
-
 ```
+pixr input.heic output.jpg                  # convert; keep the original size
+pixr input.jpg output.png -w 800            # 800 wide, height follows the aspect ratio
+pixr input.jpg output.png -s 800x600        # fit inside 800x600, pad the rest
 pixr -i input.jpg -o output.png -w 800 -H 600
 ```
 
-or with combined size:
-
-```
-pixr -i input.jpg -o output.png -s 800x600
-```
-
-You can also use positional arguments:
-
-```
-pixr input.jpg output.png -w 800 -H 600
-```
-
-or even simpler:
-
-```
-pixr input.jpg output.png
-```
+Input and output can be given as positional arguments or with `-i`/`-o`. With one positional argument, it fills whichever of the two was not given as a flag.
 
 ### Options
 
-- `--input`, `-i`: Input image file (required if not provided as positional argument)
-- `--output`, `-o`: Output image file (required if not provided as positional argument)
+| Flag | Description | Default |
+| --- | --- | --- |
+| `-i`, `--input` | Input image file | |
+| `-o`, `--output` | Output image file | |
+| `-w`, `--width` | Target width | from the source |
+| `-H`, `--height` | Target height | from the source |
+| `-s`, `--size` | Target size as `WIDTHxHEIGHT`, `WIDTHx` or `xHEIGHT` (can't be combined with `-w`/`-H`) | |
+| `-m`, `--mode` | Resize mode when both sides are set: `fit`, `fill` or `stretch` | `fit` |
+| `-q`, `--quality` | Quality for JPEG, WebP, AVIF and JPEG XL (1-100) | `85` |
+| `--lossless` | Lossless WebP, AVIF or JPEG XL | off |
+| `-f`, `--format` | Output format, overriding the output file's extension | from the extension |
+| `-p`, `--pad-color` | Padding and background color: `#RGB`, `#RRGGBB`, `#RRGGBBAA` or `transparent` | `#FFFFFF` |
+| `-v`, `--version` | Print the version | |
+| `-h`, `-?`, `--help` | Show help | |
 
-Note: You can also provide input and output files as positional arguments:
-- If you provide one positional argument, it will be used as the output file.
-- If you provide two positional arguments, they will be used as input and output files respectively.
-- If you provide more than two positional arguments, an error will be shown.
-- `--width`, `-w`: Target width (default: 800)
-- `--height`, `-H`: Target height (default: 512)
-- `--size`, `-s`: Target size in format WIDTHxHEIGHT (e.g., 512x512)
-- `--mode`, `-m`: Resize mode (fit, fill, stretch) (default: fit)
-  - `fit`: Resize the image to fit within the specified dimensions while maintaining aspect ratio
-  - `fill`: Resize the image to fill the specified dimensions while maintaining aspect ratio and crops any excess
-  - `stretch`: Resize the image to the specified dimensions without maintaining aspect ratio
-- `--quality`, `-q`: Output quality (1-100) (default: 85)
-- `--format`, `-f`: Output format (jpg, png, gif, etc.) (default: determined from output filename)
-- `--pad-color`, `-p`: Padding color in hex format (#RRGGBB) (default: #FFFFFF)
+### Sizing
+
+- **No size given:** the image keeps its dimensions and is only converted.
+- **Only a width or only a height:** the other side follows the aspect ratio. No padding or cropping happens.
+- **Both width and height** (or `-s WxH`), resized according to `--mode`:
+  - `fit` scales the image, up or down, to fit inside the box and centers it on a canvas of the pad color. Transparent areas of the image show the pad color too; use `-p transparent` to keep them transparent.
+  - `fill` scales the image to cover the box and crops the excess around the center.
+  - `stretch` scales the image to exactly the box, ignoring its aspect ratio.
+
+Output is limited to 65535 pixels per side and 268 megapixels. ICO output is limited to 256x256 and ICNS output must be square, at least 32x32.
+
+### Transparency
+
+Transparency is kept in PNG, GIF, TIFF, WebP, AVIF, JPEG XL, ICO and ICNS output. JPEG and BMP have no alpha channel, so transparent areas are filled with the pad color (white by default, or white when the pad color is itself transparent).
 
 ### Examples
 
 Resize an image to fit within 800x600 pixels:
 ```
-pixr -i input.jpg -o output.jpg -w 800 -H 600 -m fit
+pixr input.jpg output.jpg -s 800x600
 ```
 
-Resize and crop an image to exactly 300x300 pixels:
+Make an exact 300x300 thumbnail, cropping the excess:
 ```
-pixr -i input.png -o output.jpg -s 300x300 -m fill
-```
-
-Resize an image to 1024x768 pixels without maintaining aspect ratio:
-```
-pixr -i input.gif -o output.png -s 1024x768 -m stretch
+pixr input.png thumb.jpg -s 300x300 -m fill -q 90
 ```
 
-Convert an image to JPEG with 90% quality:
+Put a logo on a dark square:
 ```
-pixr -i input.png -o output.jpg -q 90
+pixr logo.png icon.png -s 256x256 -p "#0d1117"
 ```
 
-Resize an image with a red background for padding:
+Resize a transparent PNG and keep the transparency in the padding:
 ```
-pixr -i input.png -o output.png -w 800 -H 600 -m fit -p "#FF0000"
+pixr logo.png logo-square.png -s 512x512 -p transparent
+```
+
+Turn a phone photo into a smaller JPEG:
+```
+pixr IMG_0001.HEIC photo.jpg -w 2048
+```
+
+Convert an animated GIF to an animated WebP at half width:
+```
+pixr anim.gif anim.webp -w 240
+```
+
+Make a Windows icon (contains 16 to 256 pixel sizes) and a macOS icon:
+```
+pixr logo.png favicon.ico -s 256x256
+pixr logo.png app.icns -s 1024x1024
 ```
 
 ## Supported Image Formats
 
-### Fully Supported (Read and Write)
-- JPEG (.jpg, .jpeg)
-- PNG (.png)
-- GIF (.gif)
-- BMP (.bmp)
-- TIFF (.tiff, .tif)
-- WebP (.webp)
-- AVIF (.avif)
-- ICO (.ico)
-- ICNS (.icns)
+| Format | Extensions | Read | Write | Notes |
+| --- | --- | --- | --- | --- |
+| JPEG | `.jpg`, `.jpeg` | yes | yes | EXIF orientation applied; ICC profile kept |
+| PNG | `.png` | yes | yes | ICC profile kept |
+| GIF | `.gif` | yes | yes | Animation kept |
+| BMP | `.bmp` | yes | yes | |
+| TIFF | `.tif`, `.tiff` | yes | yes | |
+| WebP | `.webp` | yes | yes | Animation kept; `--lossless` |
+| AVIF | `.avif` | yes | yes | Animation kept; `--lossless` |
+| JPEG XL | `.jxl` | yes | yes | Up to 16 bits per channel; `--lossless` |
+| ICO | `.ico` | yes | yes | Writes every standard size up to the requested one |
+| ICNS | `.icns` | yes | yes | |
+| HEIC/HEIF | `.heic`, `.heif` | yes | no | Needs a cgo build (all release binaries have it) |
+| JPEG 2000 | `.jp2` | no | no | |
 
-### Partially Supported (Read Only)
-- HEIC/HEIF (.heic, .heif)
-- JPEG XL (.jxl)
+Input formats are detected from the file's contents, so a misnamed file or one without an extension still works. The output format comes from the output file's extension, or from `--format`.
 
-Note: For partially supported formats, Pixr can read the source image, but you must write to a supported output format (for example PNG/JPEG/WebP). This is because:
-- The goheif library (github.com/jdeng/goheif) only supports decoding HEIC/HEIF images, not encoding them
-- The jxl-go library (github.com/kpfaulkner/jxl-go) only supports decoding JXL images, not encoding them
-
-### Not Supported
-- JPEG 2000 (.jp2) for both decoding and encoding
-
-If you need to write to partially supported formats or work with unsupported formats, use another tool after processing with Pixr.
+Animated input written to a format that holds a single image keeps only the first frame, with a warning. ICC profiles are not carried into formats other than JPEG and PNG; pixr warns when it drops one.
 
 ## License
 
