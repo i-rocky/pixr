@@ -188,8 +188,8 @@ jobs:
           files: release/*
           generate_release_notes: true
 
-  apt:
-    name: Publish to apt repo
+  packages:
+    name: Publish to package managers
     needs: release
-    uses: ./.github/workflows/apt.yml
+    uses: ./.github/workflows/packages.yml
     secrets: inherit

@@ -1,0 +1,41 @@
+name: Packages
+
+# Runs the update workflows of the apt repository, the Homebrew tap and the
+# Scoop bucket, which pull the latest release into each. Called by the
+# release workflow; can also be run by hand.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+jobs:
+  publish:
+    name: Trigger ${{ matrix.repo }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - repo: i-rocky/apt
+            workflow: publish.yml
+          - repo: i-rocky/homebrew-tap
+            workflow: update-formulas.yml
+          - repo: i-rocky/scoop-bucket
+            workflow: update.yml
+    steps:
+      # APT_REPO_TOKEN: fine-grained PAT with "Actions: Read and write" on
+      # i-rocky/apt, i-rocky/homebrew-tap and i-rocky/scoop-bucket. Without
+      # it this job is a no-op.
+      - name: Run ${{ matrix.workflow }}
+        env:
+          GH_TOKEN: ${{ secrets.APT_REPO_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::APT_REPO_TOKEN is not set; skipping ${{ matrix.repo }}"
+            exit 0
+          fi
+          # Scheduled workflows get disabled after 60 days without repo
+          # activity, which also blocks manual runs; re-enable first.
+          # Refer to it by file name: `gh workflow enable <name>` only
+          # matches workflows that are currently disabled.
+          gh workflow enable "${{ matrix.workflow }}" -R "${{ matrix.repo }}"
+          gh workflow run "${{ matrix.workflow }}" -R "${{ matrix.repo }}"
