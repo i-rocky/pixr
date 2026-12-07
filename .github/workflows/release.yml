@@ -190,20 +190,6 @@ jobs:
 
   apt:
     name: Publish to apt repo
-    runs-on: ubuntu-latest
     needs: release
-    steps:
-      # APT_REPO_TOKEN: fine-grained PAT scoped to i-rocky/apt with
-      # "Actions: Read and write". Without it this job is a no-op.
-      - name: Trigger i-rocky/apt Publish workflow
-        env:
-          GH_TOKEN: ${{ secrets.APT_REPO_TOKEN }}
-        run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::warning::APT_REPO_TOKEN is not set; skipping apt publish"
-            exit 0
-          fi
-          # Scheduled workflows get disabled after 60 days without repo
-          # activity, which also blocks manual runs; re-enable first.
-          gh workflow enable Publish -R i-rocky/apt
-          gh workflow run Publish -R i-rocky/apt
+    uses: ./.github/workflows/apt.yml
+    secrets: inherit
