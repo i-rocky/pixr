@@ -13,7 +13,6 @@ import (
 	"github.com/gen2brain/avif"
 	"github.com/gen2brain/jpegxl"
 	"github.com/gen2brain/webp"
-	"github.com/jackmordaunt/icns"
 	ico "github.com/sergeymakinen/go-ico"
 	"golang.org/x/image/bmp"
 	"golang.org/x/image/tiff"
@@ -141,7 +140,7 @@ func decode(data []byte, format Format) (*Picture, error) {
 	case FormatICO:
 		return decodeICO(r)
 	case FormatICNS:
-		return still(icns.Decode(r))
+		return still(decodeICNS(data))
 	}
 	return nil, fmt.Errorf("unsupported image format: %s", format)
 }
@@ -245,6 +244,8 @@ func decodeConfig(data []byte, format Format) (image.Config, error) {
 		return jpegxl.DecodeConfig(r)
 	case FormatHEIC:
 		return heicConfig(data)
+	case FormatICNS:
+		return icnsConfig(data)
 	}
 	return image.Config{}, fmt.Errorf("no config decoder for %s", format)
 }

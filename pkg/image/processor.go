@@ -516,8 +516,8 @@ func checkOutputDims(f Format, w, h int) error {
 		if w != h {
 			return fmt.Errorf("ICNS icons must be square (requested %dx%d); use a square size such as -s 512x512", w, h)
 		}
-		if w < 32 {
-			return fmt.Errorf("ICNS icons must be at least 32x32 (requested %dx%d)", w, h)
+		if w < 16 {
+			return fmt.Errorf("ICNS icons must be at least 16x16 (requested %dx%d)", w, h)
 		}
 	}
 	return nil

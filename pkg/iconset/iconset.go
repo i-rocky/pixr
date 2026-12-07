@@ -19,7 +19,6 @@ import (
 	"strings"
 
 	"github.com/disintegration/imaging"
-	"github.com/jackmordaunt/icns"
 	ico "github.com/sergeymakinen/go-ico"
 
 	pimage "github.com/i-rocky/pixr/pkg/image"
@@ -363,7 +362,7 @@ func (g *generator) macIcon() *image.NRGBA {
 func (g *generator) macos() error {
 	icon := g.macIcon()
 	var buf bytes.Buffer
-	if err := icns.NewEncoder(&buf).WithAlgorithm(icns.Lanczos3).Encode(icon); err != nil {
+	if err := pimage.EncodeICNS(&buf, icon); err != nil {
 		return err
 	}
 	if err := g.write(buf.Bytes(), "macos", "AppIcon.icns"); err != nil {

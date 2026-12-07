@@ -71,6 +71,9 @@ apple() {
       test -s "out-$input/check.iconset/icon_${size}x${size}.png"
       test -s "out-$input/check.iconset/icon_${size}x${size}@2x.png"
     done
+    # pixr reads an ICNS file made by Apple's own iconutil.
+    iconutil -c icns "out-$input/check.iconset" -o "out-$input/apple.icns"
+    "$bin" info "out-$input/apple.icns" | tee "out-$input/info.log" | grep -q "1024x1024"
   done
   echo "Apple icon validation passed"
 }

@@ -247,7 +247,7 @@ icc.jpg
 | AVIF | `.avif` | yes | yes | Animation kept; `--lossless` |
 | JPEG XL | `.jxl` | yes | yes | Up to 16 bits per channel; `--lossless` |
 | ICO | `.ico` | yes | yes | Writes every standard size up to the requested one |
-| ICNS | `.icns` | yes | yes | |
+| ICNS | `.icns` | yes | yes | Writes every size from 16x16 to the requested one; reads the PNG images of modern (macOS 10.7+) files |
 | HEIC/HEIF | `.heic`, `.heif` | yes | no | Needs a cgo build (all release binaries have it) |
 | JPEG 2000 | `.jp2` | no | no | |
 

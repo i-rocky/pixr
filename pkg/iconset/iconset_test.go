@@ -19,7 +19,6 @@ import (
 	"testing"
 
 	"github.com/disintegration/imaging"
-	"github.com/jackmordaunt/icns"
 	ico "github.com/sergeymakinen/go-ico"
 
 	pimage "github.com/i-rocky/pixr/pkg/image"
@@ -457,14 +456,16 @@ func checkICO(t *testing.T, path string, sizes []int) {
 
 func checkICNS(t *testing.T, path string) {
 	t.Helper()
-	f, err := os.Open(path)
+	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
-	img, err := icns.Decode(f)
-	if err != nil || img.Bounds().Dx() != 1024 {
-		t.Errorf("%s: %v, %v", path, err, img)
+	pic, err := pimage.Decode(data, pimage.FormatICNS)
+	if err != nil || pic.Bounds().Dx() != 1024 {
+		t.Errorf("%s: %v", path, err)
+	}
+	if n := bytes.Count(data, []byte("\x89PNG")); n != 11 {
+		t.Errorf("%s holds %d PNG entries, want all 11 slots", path, n)
 	}
 }
 
