@@ -1,213 +1,192 @@
 package image
 
 import (
+	"bytes"
 	"fmt"
 	"image"
 	"image/color"
-	"image/gif"
-	"image/jpeg"
-	"image/png"
-	"io"
 	"math"
 	"os"
 	"path/filepath"
-	"strings"
 
-	"github.com/chai2010/webp"
 	"github.com/disintegration/imaging"
-	"github.com/gen2brain/avif"
-	"github.com/jackmordaunt/icns"
-	"github.com/jdeng/goheif"
-	"github.com/kpfaulkner/jxl-go"
-	"github.com/sergeymakinen/go-bmp"
-	"github.com/sergeymakinen/go-ico"
-	"golang.org/x/image/tiff"
 )
 
 // ResizeMode defines how the image should be resized
 type ResizeMode string
 
 const (
-	// ResizeModeFit resizes the image to fit within the specified dimensions while maintaining aspect ratio
+	// ResizeModeFit scales the image to fit within the target box, keeping its
+	// aspect ratio, and pads the rest of the box with PadColor.
 	ResizeModeFit ResizeMode = "fit"
-	// ResizeModeFill resizes the image to fill the specified dimensions while maintaining aspect ratio and crops any excess
+	// ResizeModeFill scales the image to cover the target box, keeping its
+	// aspect ratio, and crops the excess around the center.
 	ResizeModeFill ResizeMode = "fill"
-	// ResizeModeStretch resizes the image to the specified dimensions without maintaining aspect ratio
+	// ResizeModeStretch scales the image to exactly the target size, ignoring its aspect ratio.
 	ResizeModeStretch ResizeMode = "stretch"
 )
 
-// ProcessOptions contains all options for image processing
+// ProcessOptions contains all options for image processing.
 type ProcessOptions struct {
-	Width        int        // Target width
-	Height       int        // Target height
-	ResizeMode   ResizeMode // How to resize the image
-	Quality      int        // Output quality (1-100)
-	OutputFormat string     // Output format (jpg, png, gif)
-	PadColor     [3]uint8   // RGB color to use for padding
+	// Width and Height are the target size. 0 means "derive from the source":
+	// both 0 keeps the original size; one 0 scales it to keep the aspect ratio.
+	Width  int
+	Height int
+	// ResizeMode applies when both Width and Height are set.
+	ResizeMode ResizeMode
+	// Quality (1-100) applies to the lossy encoders: JPEG, WebP, AVIF and JPEG XL.
+	Quality int
+	// Lossless selects lossless encoding for WebP, AVIF and JPEG XL.
+	Lossless bool
+	// OutputFormat overrides the format implied by the output file's extension.
+	OutputFormat string
+	// PadColor fills the padding added by fit mode, and replaces transparency
+	// when the output format has no alpha channel (JPEG, BMP).
+	PadColor color.NRGBA
 }
 
-// DefaultOptions returns the default processing options
+// Result describes a successfully written image.
+type Result struct {
+	Format   Format
+	Width    int
+	Height   int
+	Frames   int
+	Warnings []string
+}
+
+// DefaultOptions returns the default processing options: keep the original
+// size, fit mode, quality 85, white padding.
 func DefaultOptions() ProcessOptions {
 	return ProcessOptions{
-		Width:        800,
-		Height:       512,
-		ResizeMode:   ResizeModeFit,
-		Quality:      85,
-		OutputFormat: "",
-		PadColor:     [3]uint8{255, 255, 255}, // White
+		ResizeMode: ResizeModeFit,
+		Quality:    85,
+		PadColor:   color.NRGBA{R: 255, G: 255, B: 255, A: 255},
 	}
 }
 
-// OpenImage opens an image file and decodes it based on its format
-func OpenImage(filename string) (image.Image, error) {
-	// Get file extension
-	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(filename), "."))
-
-	// Open the file
-	file, err := os.Open(filename)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open file: %w", err)
-	}
-	defer file.Close()
-
-	// Decode the image based on its format
-	var img image.Image
-	switch ext {
-	case "jpg", "jpeg", "png", "gif", "bmp", "tiff", "tif":
-		// Use imaging library for standard formats
-		return imaging.Open(filename)
-	case "webp":
-		img, err = webp.Decode(file)
-	case "avif":
-		img, err = avif.Decode(file)
-	case "ico":
-		img, err = ico.Decode(file)
-	case "icns":
-		img, err = icns.Decode(file)
-	case "heic", "heif":
-		img, err = goheif.Decode(file)
-	case "jxl":
-		// Reset file pointer to beginning
-		if _, err := file.Seek(0, io.SeekStart); err != nil {
-			return nil, fmt.Errorf("failed to reset file pointer: %w", err)
-		}
-		img, err = jxl_go.Decode(file)
-	case "jp2":
-		// JP2 is not directly supported by any Go library
-		// We could potentially use an external tool or library for this
-		return nil, fmt.Errorf("JPEG 2000 (.jp2) format is not supported for decoding")
-	default:
-		return nil, fmt.Errorf("unsupported image format: %s", ext)
-	}
-
-	if err != nil {
-		return nil, fmt.Errorf("failed to decode image: %w", err)
-	}
-
-	return img, nil
-}
-
-// ProcessImage processes an image according to the provided options
+// ProcessImage processes an image according to the provided options.
 func ProcessImage(inputPath, outputPath string, options ProcessOptions) error {
-	if options.Width <= 0 {
-		return fmt.Errorf("width must be greater than 0")
-	}
-	if options.Height <= 0 {
-		return fmt.Errorf("height must be greater than 0")
+	_, err := Process(inputPath, outputPath, options)
+	return err
+}
+
+// Process reads inputPath, transforms it according to options and writes
+// outputPath. The output file is replaced atomically: on any error, an
+// existing file at outputPath is left untouched and no partial file remains.
+func Process(inputPath, outputPath string, options ProcessOptions) (*Result, error) {
+	if options.Width < 0 || options.Height < 0 {
+		return nil, fmt.Errorf("width and height must not be negative")
 	}
 	if options.Quality < 1 || options.Quality > 100 {
-		return fmt.Errorf("quality must be between 1 and 100")
+		return nil, fmt.Errorf("quality must be between 1 and 100")
 	}
-
-	options.OutputFormat = strings.ToLower(strings.TrimSpace(options.OutputFormat))
-
-	// Open the input file using our custom function that supports more formats
-	src, err := OpenImage(inputPath)
-	if err != nil {
-		return fmt.Errorf("failed to open image: %w", err)
+	if options.ResizeMode == "" {
+		options.ResizeMode = ResizeModeFit
 	}
-
-	// Determine output format if not specified
-	if options.OutputFormat == "" {
-		options.OutputFormat = strings.ToLower(strings.TrimPrefix(filepath.Ext(outputPath), "."))
-		if options.OutputFormat == "" {
-			// Default to JPEG if no extension is provided
-			options.OutputFormat = "jpg"
-		}
-	}
-
-	// Resize the image according to the specified mode
-	var resized *image.NRGBA
 	switch options.ResizeMode {
-	case ResizeModeFit:
-		// imaging.Fit never upscales, so scale to the bounding box ourselves
-		resized = fitWithin(src, options.Width, options.Height)
-		// If padding is needed, create a new image with the target dimensions and paste the resized image in the center
-		if resized.Bounds().Dx() < options.Width || resized.Bounds().Dy() < options.Height {
-			bgColor := color.RGBA{
-				R: options.PadColor[0],
-				G: options.PadColor[1],
-				B: options.PadColor[2],
-				A: 255,
-			}
-			bg := imaging.New(options.Width, options.Height, bgColor)
-			resized = imaging.PasteCenter(bg, resized)
+	case ResizeModeFit, ResizeModeFill, ResizeModeStretch:
+	default:
+		return nil, fmt.Errorf("unknown resize mode: %s", options.ResizeMode)
+	}
+
+	// Validate the output format before doing any work.
+	var outFormat Format
+	var err error
+	if options.OutputFormat != "" {
+		outFormat, err = ParseFormat(options.OutputFormat)
+	} else {
+		outFormat, err = FormatFromPath(outputPath)
+	}
+	if err != nil {
+		return nil, err
+	}
+	info := formats[outFormat]
+	if !info.canEncode {
+		return nil, fmt.Errorf("writing %s images is not supported (pixr can only read them)", formatName(outFormat))
+	}
+	if options.Width > 0 && options.Height > 0 {
+		if err := checkOutputDims(outFormat, options.Width, options.Height); err != nil {
+			return nil, err
 		}
+	}
+
+	pic, err := Open(inputPath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open image: %w", err)
+	}
+
+	src := pic.Bounds()
+	w, h := TargetSize(src.Dx(), src.Dy(), options.Width, options.Height)
+	if err := checkOutputDims(outFormat, w, h); err != nil {
+		return nil, err
+	}
+
+	res := &Result{Format: outFormat, Width: w, Height: h}
+	if pic.Animated() && !info.animated {
+		res.Warnings = append(res.Warnings, fmt.Sprintf(
+			"input is animated (%d frames) but %s output holds one image; only the first frame was written",
+			len(pic.Frames), formatName(outFormat)))
+		pic.Frames, pic.Delays = pic.Frames[:1], nil
+	}
+	if len(pic.ICC) > 0 && outFormat != FormatJPEG && outFormat != FormatPNG {
+		res.Warnings = append(res.Warnings, fmt.Sprintf(
+			"the input's embedded color profile is not carried into %s output; colors may shift", formatName(outFormat)))
+	}
+
+	bg := flattenColor(options.PadColor)
+	for i, frame := range pic.Frames {
+		out := Resize(frame, w, h, options.ResizeMode, options.PadColor)
+		if !info.alpha && !opaque(out) {
+			out = flatten(out, bg)
+		}
+		pic.Frames[i] = out
+	}
+	res.Frames = len(pic.Frames)
+
+	if err := writeAtomic(outputPath, func(buf *bytes.Buffer) error {
+		return encode(buf, pic, outFormat, options)
+	}); err != nil {
+		return nil, fmt.Errorf("failed to write %s: %w", outputPath, err)
+	}
+	return res, nil
+}
+
+// TargetSize resolves the output size from the source size and the requested
+// width and height, where 0 means "derive it from the source".
+func TargetSize(srcW, srcH, width, height int) (int, int) {
+	switch {
+	case width > 0 && height > 0:
+		return width, height
+	case width > 0:
+		return width, max(1, int(math.Round(float64(srcH)*float64(width)/float64(srcW))))
+	case height > 0:
+		return max(1, int(math.Round(float64(srcW)*float64(height)/float64(srcH)))), height
+	default:
+		return srcW, srcH
+	}
+}
+
+// Resize scales img to exactly width x height using mode. In fit mode, when
+// the scaled image does not fill the box, it is centered on a canvas of
+// padColor (transparent areas of the image then show padColor too).
+func Resize(img image.Image, width, height int, mode ResizeMode, padColor color.NRGBA) *image.NRGBA {
+	b := img.Bounds()
+	if b.Dx() == width && b.Dy() == height {
+		return imaging.Clone(img)
+	}
+	switch mode {
 	case ResizeModeFill:
-		resized = imaging.Fill(src, options.Width, options.Height, imaging.Center, imaging.Lanczos)
+		return imaging.Fill(img, width, height, imaging.Center, imaging.Lanczos)
 	case ResizeModeStretch:
-		resized = imaging.Resize(src, options.Width, options.Height, imaging.Lanczos)
+		return imaging.Resize(img, width, height, imaging.Lanczos)
 	default:
-		return fmt.Errorf("unknown resize mode: %s", options.ResizeMode)
+		scaled := fitWithin(img, width, height)
+		if scaled.Bounds().Dx() == width && scaled.Bounds().Dy() == height {
+			return scaled
+		}
+		canvas := imaging.New(width, height, padColor)
+		return imaging.OverlayCenter(canvas, scaled, 1.0)
 	}
-
-	// Create the output file
-	out, err := os.Create(outputPath)
-	if err != nil {
-		return fmt.Errorf("failed to create output file: %w", err)
-	}
-	defer out.Close()
-
-	// Save the image in the specified format
-	switch options.OutputFormat {
-	case "jpg", "jpeg":
-		err = jpeg.Encode(out, resized, &jpeg.Options{Quality: options.Quality})
-	case "png":
-		err = png.Encode(out, resized)
-	case "gif":
-		err = gif.Encode(out, resized, nil)
-	case "bmp":
-		err = bmp.Encode(out, resized)
-	case "tiff", "tif":
-		err = tiff.Encode(out, resized, &tiff.Options{Compression: tiff.Deflate, Predictor: true})
-	case "webp":
-		err = webp.Encode(out, resized, &webp.Options{Lossless: false, Quality: float32(options.Quality)})
-	case "avif":
-		err = avif.Encode(out, resized, avif.Options{Quality: options.Quality, Speed: 8})
-	case "ico":
-		err = ico.Encode(out, resized)
-	case "icns":
-		// Use the resized image directly for ICNS encoding
-		err = icns.Encode(out, resized)
-	case "heic", "heif":
-		// The goheif library (github.com/jdeng/goheif) only supports decoding HEIC/HEIF images, not encoding
-		// There is no Go library available that supports encoding to HEIC/HEIF format
-		return fmt.Errorf("encoding to %s format is not supported: the goheif library only provides decoding capability", options.OutputFormat)
-	case "jxl":
-		// The jxl-go library (github.com/kpfaulkner/jxl-go) only supports decoding JXL images, not encoding
-		return fmt.Errorf("encoding to JXL format is not supported: the jxl-go library only provides decoding capability")
-	case "jp2":
-		// There's no Go library for JP2 encoding
-		return fmt.Errorf("encoding to JPEG 2000 format is not supported: no Go library available for JP2 encoding")
-	default:
-		return fmt.Errorf("unsupported output format: %s", options.OutputFormat)
-	}
-
-	if err != nil {
-		return fmt.Errorf("failed to encode image: %w", err)
-	}
-
-	return nil
 }
 
 // fitWithin scales img up or down to the largest size that fits within
@@ -224,4 +203,77 @@ func fitWithin(img image.Image, width, height int) *image.NRGBA {
 		return imaging.Clone(img)
 	}
 	return imaging.Resize(img, newW, newH, imaging.Lanczos)
+}
+
+// flattenColor is the opaque color used to replace transparency: the pad
+// color composited over white.
+func flattenColor(c color.NRGBA) color.NRGBA {
+	a := float64(c.A) / 255
+	mix := func(v uint8) uint8 { return uint8(math.Round(float64(v)*a + 255*(1-a))) }
+	return color.NRGBA{R: mix(c.R), G: mix(c.G), B: mix(c.B), A: 255}
+}
+
+// flatten composites img over an opaque background.
+func flatten(img *image.NRGBA, bg color.NRGBA) *image.NRGBA {
+	b := img.Bounds()
+	return imaging.Overlay(imaging.New(b.Dx(), b.Dy(), bg), img, image.Point{}, 1.0)
+}
+
+func checkOutputDims(f Format, w, h int) error {
+	if err := checkDims("output size", w, h); err != nil {
+		return err
+	}
+	info := formats[f]
+	if info.maxDim > 0 && (w > info.maxDim || h > info.maxDim) {
+		return fmt.Errorf("%s images can be at most %dx%d (requested %dx%d)", formatName(f), info.maxDim, info.maxDim, w, h)
+	}
+	if f == FormatICNS {
+		if w != h {
+			return fmt.Errorf("ICNS icons must be square (requested %dx%d); use a square size such as -s 512x512", w, h)
+		}
+		if w < 32 {
+			return fmt.Errorf("ICNS icons must be at least 32x32 (requested %dx%d)", w, h)
+		}
+	}
+	return nil
+}
+
+// writeAtomic encodes into memory, writes a temporary file next to path and
+// renames it into place, so failures never leave a partial or empty output.
+func writeAtomic(path string, encodeFn func(*bytes.Buffer) error) error {
+	var buf bytes.Buffer
+	if err := encodeFn(&buf); err != nil {
+		return err
+	}
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, ".pixr-*"+filepath.Ext(path))
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	ok := false
+	defer func() {
+		if !ok {
+			_ = os.Remove(tmpName)
+		}
+	}()
+	if _, err := tmp.Write(buf.Bytes()); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	mode := os.FileMode(0o644)
+	if st, err := os.Stat(path); err == nil {
+		mode = st.Mode().Perm()
+	}
+	if err := os.Chmod(tmpName, mode); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		return err
+	}
+	ok = true
+	return nil
 }

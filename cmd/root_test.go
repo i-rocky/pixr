@@ -1,108 +1,238 @@
 package cmd
 
-import "testing"
+import (
+	"bytes"
+	"image/color"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
 
-func TestResolveInputOutput(t *testing.T) {
-	t.Run("rejects too many args", func(t *testing.T) {
-		_, _, err := resolveInputOutput([]string{"a", "b", "c"}, "", "")
-		if err == nil {
-			t.Fatal("expected error")
-		}
-	})
+	pimage "github.com/i-rocky/pixr/pkg/image"
+)
 
-	t.Run("uses positional input and output", func(t *testing.T) {
-		in, out, err := resolveInputOutput([]string{"in.jpg", "out.png"}, "", "")
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if in != "in.jpg" || out != "out.png" {
-			t.Fatalf("unexpected files: %s -> %s", in, out)
-		}
-	})
+var refPNG = filepath.Join("..", "pkg", "image", "testdata", "ref.png")
 
-	t.Run("single positional arg sets output", func(t *testing.T) {
-		in, out, err := resolveInputOutput([]string{"out.png"}, "in.jpg", "")
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if in != "in.jpg" || out != "out.png" {
-			t.Fatalf("unexpected files: %s -> %s", in, out)
-		}
-	})
-
-	t.Run("requires input", func(t *testing.T) {
-		_, _, err := resolveInputOutput(nil, "", "out.png")
-		if err == nil {
-			t.Fatal("expected input validation error")
-		}
-	})
+// execute runs the pixr command with args and returns stdout, stderr and the error.
+func execute(t *testing.T, args ...string) (string, string, error) {
+	t.Helper()
+	cmd := NewRootCommand()
+	var stdout, stderr bytes.Buffer
+	cmd.SetOut(&stdout)
+	cmd.SetErr(&stderr)
+	cmd.SetArgs(args)
+	err := cmd.Execute()
+	return stdout.String(), stderr.String(), err
 }
 
-func TestParseSizeArg(t *testing.T) {
-	width, height, err := parseSizeArg("300X200", 800, 512)
+func outputSize(t *testing.T, path string) (int, int) {
+	t.Helper()
+	img, err := pimage.OpenImage(path)
 	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+		t.Fatalf("open output: %v", err)
 	}
-	if width != 300 || height != 200 {
-		t.Fatalf("unexpected size: %dx%d", width, height)
-	}
+	return img.Bounds().Dx(), img.Bounds().Dy()
+}
 
-	_, _, err = parseSizeArg("300", 800, 512)
-	if err == nil {
-		t.Fatal("expected invalid format error")
+func TestSizeFlags(t *testing.T) {
+	tests := []struct {
+		args         []string
+		wantW, wantH int
+	}{
+		{nil, 96, 64}, // no size: keep the original
+		{[]string{"-w", "48"}, 48, 32},
+		{[]string{"-H", "128"}, 192, 128},
+		{[]string{"-w", "200", "-H", "50"}, 200, 50},
+		{[]string{"-s", "300x100"}, 300, 100},
+		{[]string{"-s", "48x"}, 48, 32},
+		{[]string{"-s", "x32"}, 48, 32},
+		{[]string{"-s", "300X100"}, 300, 100},
+		{[]string{"-s", "200x200", "-m", "fill"}, 200, 200},
+		{[]string{"-s", "200x200", "-m", "stretch"}, 200, 200},
+	}
+	for _, tt := range tests {
+		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
+			out := filepath.Join(t.TempDir(), "out.png")
+			stdout, stderr, err := execute(t, append([]string{refPNG, out}, tt.args...)...)
+			if err != nil {
+				t.Fatalf("error: %v (stderr %q)", err, stderr)
+			}
+			if w, h := outputSize(t, out); w != tt.wantW || h != tt.wantH {
+				t.Errorf("output %dx%d, want %dx%d", w, h, tt.wantW, tt.wantH)
+			}
+			if !strings.HasPrefix(stdout, "Wrote "+out) {
+				t.Errorf("stdout = %q", stdout)
+			}
+			if stderr != "" {
+				t.Errorf("stderr = %q", stderr)
+			}
+		})
 	}
 }
 
-func TestParseResizeMode(t *testing.T) {
-	mode, err := parseResizeMode("fit")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+func TestInputOutputForms(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "out.png")
+	forms := [][]string{
+		{refPNG, out},
+		{"-i", refPNG, "-o", out},
+		{"-i", refPNG, out},
+		{"-o", out, refPNG},
 	}
-	if mode != "fit" {
-		t.Fatalf("unexpected mode: %s", mode)
+	for _, args := range forms {
+		_ = os.Remove(out)
+		if _, _, err := execute(t, args...); err != nil {
+			t.Errorf("%v: %v", args, err)
+		}
+		if _, err := os.Stat(out); err != nil {
+			t.Errorf("%v: no output", args)
+		}
 	}
+}
 
-	_, err = parseResizeMode("weird")
-	if err == nil {
-		t.Fatal("expected invalid mode error")
+func TestErrors(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "out.png")
+	tests := []struct {
+		args []string
+		want string
+	}{
+		{[]string{refPNG, out, "-s", "10x10", "-w", "5"}, "use either --size or --width/--height"},
+		{[]string{refPNG, out, "-w", "-5"}, "width must not be negative"},
+		{[]string{refPNG, out, "-s", "abc"}, "invalid size format"},
+		{[]string{refPNG, out, "-s", "0x10"}, "invalid width in size"},
+		{[]string{refPNG, out, "-s", "x"}, "invalid size format"},
+		{[]string{refPNG, out, "-m", "zoom"}, "invalid resize mode"},
+		{[]string{refPNG, out, "-q", "0"}, "quality must be between 1 and 100"},
+		{[]string{refPNG, out, "-p", "#12"}, "invalid pad color"},
+		{[]string{refPNG}, "output file is required"},
+		{[]string{"-o", out}, "input file is required"},
+		{[]string{"a", "b", "c"}, "accepts at most 2 arg"},
+		{[]string{"missing.png", out}, "failed to open file"},
+		{[]string{refPNG, filepath.Join(t.TempDir(), "out.jp2")}, "writing JPEG 2000 images is not supported"},
+		{[]string{refPNG, out, "--bogus"}, "unknown flag: --bogus\nRun 'pixr --help' for usage"},
+	}
+	for _, tt := range tests {
+		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
+			stdout, stderr, err := execute(t, tt.args...)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("error = %v, want %q", err, tt.want)
+			}
+			// Errors are printed once, by main, without the usage dump.
+			if strings.Contains(stdout+stderr, "Usage:") || strings.Contains(stdout+stderr, "Error:") {
+				t.Errorf("command printed %q / %q", stdout, stderr)
+			}
+		})
+	}
+}
+
+func TestWarnings(t *testing.T) {
+	dir := t.TempDir()
+	tests := []struct {
+		args []string
+		want string
+	}{
+		{[]string{refPNG, filepath.Join(dir, "a.png"), "-q", "50"}, "Warning: --quality has no effect on png output"},
+		{[]string{refPNG, filepath.Join(dir, "b.jpg"), "--lossless"}, "Warning: --lossless has no effect on jpeg output"},
+		{[]string{filepath.Join("..", "pkg", "image", "testdata", "anim.gif"), filepath.Join(dir, "c.png")}, "only the first frame was written"},
+	}
+	for _, tt := range tests {
+		_, stderr, err := execute(t, tt.args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(stderr, tt.want) {
+			t.Errorf("%v: stderr = %q, want %q", tt.args, stderr, tt.want)
+		}
+	}
+	// Quality on a lossy format, or left at its default, is not a warning.
+	_, stderr, _ := execute(t, refPNG, filepath.Join(dir, "d.jpg"), "-q", "50")
+	_, stderr2, _ := execute(t, refPNG, filepath.Join(dir, "e.png"))
+	if stderr != "" || stderr2 != "" {
+		t.Errorf("unexpected warnings %q %q", stderr, stderr2)
+	}
+}
+
+func TestAnimatedOutputReportsFrames(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "anim.webp")
+	stdout, _, err := execute(t, filepath.Join("..", "pkg", "image", "testdata", "anim.gif"), out, "-w", "20")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stdout, "(20x15 webp, 3 frames)") {
+		t.Errorf("stdout = %q", stdout)
+	}
+}
+
+func TestVersion(t *testing.T) {
+	stdout, _, err := execute(t, "--version")
+	if err != nil || !strings.Contains(stdout, "pixr version dev") {
+		t.Fatalf("stdout %q, err %v", stdout, err)
+	}
+}
+
+func TestHelpShorthands(t *testing.T) {
+	for _, flag := range []string{"-?", "--help", "-h"} {
+		stdout, _, err := execute(t, flag)
+		if err != nil || !strings.Contains(stdout, "Usage:") {
+			t.Errorf("%s: stdout %q, err %v", flag, stdout, err)
+		}
 	}
 }
 
 func TestParsePadColor(t *testing.T) {
-	color, err := parsePadColor("#0aFF10")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	tests := map[string]color.NRGBA{
+		"":            {255, 255, 255, 255},
+		"#FFFFFF":     {255, 255, 255, 255},
+		"ff0000":      {255, 0, 0, 255},
+		"#0d1117":     {13, 17, 23, 255},
+		"#f00":        {255, 0, 0, 255},
+		"#f008":       {255, 0, 0, 136},
+		"#11223344":   {0x11, 0x22, 0x33, 0x44},
+		"transparent": {},
+		"NONE":        {},
+		" #ABCDEF ":   {0xab, 0xcd, 0xef, 255},
 	}
-	if color != [3]uint8{0x0a, 0xFF, 0x10} {
-		t.Fatalf("unexpected color: %#v", color)
+	for in, want := range tests {
+		got, err := parsePadColor(in)
+		if err != nil || got != want {
+			t.Errorf("parsePadColor(%q) = %v, %v; want %v", in, got, err, want)
+		}
 	}
-
-	defaultColor, err := parsePadColor("")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if defaultColor != [3]uint8{255, 255, 255} {
-		t.Fatalf("unexpected default color: %#v", defaultColor)
-	}
-
-	_, err = parsePadColor("#fff")
-	if err == nil {
-		t.Fatal("expected invalid color format error")
+	for _, bad := range []string{"#12", "#12345", "#gggggg", "red", "#1234567"} {
+		if _, err := parsePadColor(bad); err == nil {
+			t.Errorf("parsePadColor(%q) accepted", bad)
+		}
 	}
 }
 
-func TestValidateDimensionAndQuality(t *testing.T) {
-	if err := validateDimension("width", 1); err != nil {
-		t.Fatalf("unexpected error: %v", err)
+func TestParseSizeArg(t *testing.T) {
+	tests := []struct {
+		in           string
+		wantW, wantH int
+		ok           bool
+	}{
+		{"", 7, 9, true}, // keeps the separate width and height
+		{"512x512", 512, 512, true},
+		{" 800 x 600 ", 800, 600, true},
+		{"800x", 800, 0, true},
+		{"x600", 0, 600, true},
+		{"800", 0, 0, false},
+		{"1x2x3", 0, 0, false},
+		{"-1x5", 0, 0, false},
+		{"axb", 0, 0, false},
 	}
-	if err := validateDimension("width", 0); err == nil {
-		t.Fatal("expected width validation error")
+	for _, tt := range tests {
+		w, h, err := parseSizeArg(tt.in, 7, 9)
+		if (err == nil) != tt.ok || (tt.ok && (w != tt.wantW || h != tt.wantH)) {
+			t.Errorf("parseSizeArg(%q) = %d, %d, %v", tt.in, w, h, err)
+		}
 	}
+}
 
-	if err := validateQuality(1); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if err := validateQuality(101); err == nil {
-		t.Fatal("expected quality validation error")
+func TestParseResizeMode(t *testing.T) {
+	for in, want := range map[string]pimage.ResizeMode{"fit": "fit", " FILL ": "fill", "Stretch": "stretch"} {
+		if got, err := parseResizeMode(in); err != nil || got != want {
+			t.Errorf("parseResizeMode(%q) = %q, %v", in, got, err)
+		}
 	}
 }
