@@ -191,3 +191,25 @@ func TestProcessImageRejectsUnsupportedEncoding(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
+
+func TestFitWithinScalesUpAndDown(t *testing.T) {
+	tests := []struct {
+		name                   string
+		srcW, srcH, boxW, boxH int
+		wantW, wantH           int
+	}{
+		{"upscale portrait to landscape box", 832, 1216, 3840, 2160, 1478, 2160},
+		{"upscale landscape", 100, 50, 400, 400, 400, 200},
+		{"downscale", 1000, 500, 200, 200, 200, 100},
+		{"exact fit", 300, 200, 300, 200, 300, 200},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			img := createTestImage(tt.srcW, tt.srcH, color.RGBA{255, 0, 0, 255})
+			got := fitWithin(img, tt.boxW, tt.boxH).Bounds()
+			if got.Dx() != tt.wantW || got.Dy() != tt.wantH {
+				t.Fatalf("got %dx%d, want %dx%d", got.Dx(), got.Dy(), tt.wantW, tt.wantH)
+			}
+		})
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -139,7 +140,8 @@ func ProcessImage(inputPath, outputPath string, options ProcessOptions) error {
 	var resized *image.NRGBA
 	switch options.ResizeMode {
 	case ResizeModeFit:
-		resized = imaging.Fit(src, options.Width, options.Height, imaging.Lanczos)
+		// imaging.Fit never upscales, so scale to the bounding box ourselves
+		resized = fitWithin(src, options.Width, options.Height)
 		// If padding is needed, create a new image with the target dimensions and paste the resized image in the center
 		if resized.Bounds().Dx() < options.Width || resized.Bounds().Dy() < options.Height {
 			bgColor := color.RGBA{
@@ -206,4 +208,20 @@ func ProcessImage(inputPath, outputPath string, options ProcessOptions) error {
 	}
 
 	return nil
+}
+
+// fitWithin scales img up or down to the largest size that fits within
+// width x height while preserving its aspect ratio.
+func fitWithin(img image.Image, width, height int) *image.NRGBA {
+	srcW, srcH := img.Bounds().Dx(), img.Bounds().Dy()
+	if srcW <= 0 || srcH <= 0 {
+		return &image.NRGBA{}
+	}
+	scale := math.Min(float64(width)/float64(srcW), float64(height)/float64(srcH))
+	newW := max(1, min(width, int(math.Round(float64(srcW)*scale))))
+	newH := max(1, min(height, int(math.Round(float64(srcH)*scale))))
+	if newW == srcW && newH == srcH {
+		return imaging.Clone(img)
+	}
+	return imaging.Resize(img, newW, newH, imaging.Lanczos)
 }
