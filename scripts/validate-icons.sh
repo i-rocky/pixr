@@ -11,6 +11,8 @@ target="$2"
 fixtures="$(cd "$(dirname "$0")/../pkg/image/testdata" && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+# On failure, say which command failed and show what the tools produced.
+trap 'status=$?; echo "FAILED (exit $status): $BASH_COMMAND" >&2; for f in "$work"/out-*/*.log "$work"/*-link.log; do [ -f "$f" ] && { echo "--- $f" >&2; cat "$f" >&2; }; done; ls -R "$work" | grep -v "^$" | head -80 >&2' ERR
 cd "$work"
 
 # Two inputs: a logo with transparency and opaque full-bleed artwork.
