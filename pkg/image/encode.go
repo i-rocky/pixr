@@ -17,7 +17,6 @@ import (
 	"github.com/gen2brain/avif"
 	"github.com/gen2brain/jpegxl"
 	"github.com/gen2brain/webp"
-	"github.com/jackmordaunt/icns"
 	bmp "github.com/sergeymakinen/go-bmp"
 	ico "github.com/sergeymakinen/go-ico"
 	"golang.org/x/image/tiff"
@@ -71,7 +70,7 @@ func encode(w io.Writer, pic *Picture, format Format, opts ProcessOptions) error
 	case FormatICO:
 		return encodeICO(w, first)
 	case FormatICNS:
-		return icns.NewEncoder(w).WithAlgorithm(icns.Lanczos3).Encode(first)
+		return EncodeICNS(w, first)
 	}
 	return fmt.Errorf("writing %s images is not supported", formatName(format))
 }

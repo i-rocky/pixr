@@ -106,7 +106,7 @@ func TestErrors(t *testing.T) {
 		{[]string{refPNG, out, "-p", "#12"}, "invalid pad color"},
 		{[]string{refPNG}, "output file is required"},
 		{[]string{"-o", out}, "input file is required"},
-		{[]string{"a", "b", "c"}, "accepts at most 2 arg"},
+		{[]string{"a", "b", "c"}, "several inputs need an output folder"},
 		{[]string{"missing.png", out}, "failed to open file"},
 		{[]string{refPNG, filepath.Join(t.TempDir(), "out.jp2")}, "writing JPEG 2000 images is not supported"},
 		{[]string{refPNG, out, "--bogus"}, "unknown flag: --bogus\nRun 'pixr --help' for usage"},
@@ -209,22 +209,29 @@ func TestParseSizeArg(t *testing.T) {
 	tests := []struct {
 		in           string
 		wantW, wantH int
+		wantScale    float64
 		ok           bool
 	}{
-		{"", 7, 9, true}, // keeps the separate width and height
-		{"512x512", 512, 512, true},
-		{" 800 x 600 ", 800, 600, true},
-		{"800x", 800, 0, true},
-		{"x600", 0, 600, true},
-		{"800", 0, 0, false},
-		{"1x2x3", 0, 0, false},
-		{"-1x5", 0, 0, false},
-		{"axb", 0, 0, false},
+		{"", 7, 9, 0, true}, // keeps the separate width and height
+		{"512x512", 512, 512, 0, true},
+		{" 800 x 600 ", 800, 600, 0, true},
+		{"800x", 800, 0, 0, true},
+		{"x600", 0, 600, 0, true},
+		{"50%", 0, 0, 0.5, true},
+		{"12.5 %", 0, 0, 0.125, true},
+		{"250%", 0, 0, 2.5, true},
+		{"0%", 0, 0, 0, false},
+		{"-5%", 0, 0, 0, false},
+		{"x%", 0, 0, 0, false},
+		{"800", 0, 0, 0, false},
+		{"1x2x3", 0, 0, 0, false},
+		{"-1x5", 0, 0, 0, false},
+		{"axb", 0, 0, 0, false},
 	}
 	for _, tt := range tests {
-		w, h, err := parseSizeArg(tt.in, 7, 9)
-		if (err == nil) != tt.ok || (tt.ok && (w != tt.wantW || h != tt.wantH)) {
-			t.Errorf("parseSizeArg(%q) = %d, %d, %v", tt.in, w, h, err)
+		w, h, scale, err := parseSizeArg(tt.in, 7, 9)
+		if (err == nil) != tt.ok || (tt.ok && (w != tt.wantW || h != tt.wantH || scale != tt.wantScale)) {
+			t.Errorf("parseSizeArg(%q) = %d, %d, %v, %v", tt.in, w, h, scale, err)
 		}
 	}
 }

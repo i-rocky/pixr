@@ -102,6 +102,11 @@ a { color: var(--accent); }
     cmd: pixr logo.png icon.png -s 256x256 -p "#0d1117"
     delay[400]:
     success: Wrote icon.png (256x256 png)
+    delay[800]:
+    note: every app icon, every platform
+    cmd: pixr icons logo.png --bg "#0d1117"
+    delay[900]:
+    success: Wrote 57 files to icons
   </x-zsh>
   </div>
 </header>
@@ -115,7 +120,10 @@ a { color: var(--accent); }
   <div class="grid">
     <div class="card"><h3>Three resize modes</h3><p><code>fit</code> scales up or down to fit your box, <code>fill</code> covers the box and crops the excess, <code>stretch</code> hits the exact dimensions. Padding color is yours to pick, transparent included.</p></div>
     <div class="card"><h3>Format conversion built in</h3><p>Read and write JPEG, PNG, GIF, BMP, TIFF, WebP, AVIF, JPEG XL, ICO, and ICNS, and read HEIC/HEIF straight off your phone. Photos come out upright, and animations keep every frame.</p></div>
-    <div class="card"><h3>Zero ceremony</h3><p><code>pixr input.jpg output.png</code> converts and keeps the size. Give just <code>-w</code> or <code>-H</code> to scale with the aspect ratio, or a full size and a mode — override only what you need.</p></div>
+    <div class="card"><h3>Zero ceremony</h3><p><code>pixr input.jpg output.png</code> converts and keeps the size. Give just <code>-w</code> or <code>-H</code>, a percentage, or <code>--max</code> for the longest side — override only what you need.</p></div>
+    <div class="card"><h3>Whole folders at once</h3><p><code>pixr photos/ -o web/ --max 2048 --no-upscale --target-size 500KB -f jpg</code> converts in parallel, never enlarges, and finds the best quality under your size limit. Inputs can be URLs or a pipe.</p></div>
+    <div class="card"><h3>App icons for every platform</h3><p><code>pixr icons logo.png</code> writes an Xcode asset catalog and Icon Composer file, Android adaptive and themed icons, a Windows <code>.ico</code>, a Linux icon theme and web favicons, checked against Xcode and the Android build tools.</p></div>
+    <div class="card"><h3>Know your images</h3><p><code>pixr info</code> shows format, displayed size, animation, transparency and color profile, as text or JSON.</p></div>
   </div>
 </section>
 
@@ -137,20 +145,30 @@ scoop install pixr</pre>
 pixr input.jpg output.png -w 800                # 800 wide, height keeps aspect
 pixr input.jpg output.png -s 800x600            # fit in 800x600, pad the rest
 pixr input.png output.png -s 512x512 -p transparent
+pixr input.jpg thumb.jpg -s 300x300 -m fill --anchor top
+pixr input.png upload.jpg --target-size 300KB   # best quality under 300 KB
+pixr *.heic -o out/ -f jpg -s 50%               # a batch into a folder
+pixr https://example.com/a.png a.webp           # read from a URL
 pixr anim.gif anim.webp -w 240                  # animations keep every frame
-pixr -i input.jpg -o output.png -w 800 -H 600   # explicit flags</pre>
+pixr icons logo.png --bg "#1e1e2e"              # app icon sets
+pixr info photo.heic                            # describe an image</pre>
   <table>
     <tr><th>Flag</th><th>What it does</th><th>Default</th></tr>
-    <tr><td><code>-i, --input</code></td><td>input image file (or first positional argument)</td><td>—</td></tr>
-    <tr><td><code>-o, --output</code></td><td>output image file (or second positional argument)</td><td>—</td></tr>
+    <tr><td><code>-i, --input</code></td><td>input image file, URL or <code>-</code> (or first positional argument)</td><td>—</td></tr>
+    <tr><td><code>-o, --output</code></td><td>output image file, <code>-</code>, or a folder for several inputs</td><td>—</td></tr>
     <tr><td><code>-w, --width</code></td><td>target width</td><td>from the source</td></tr>
     <tr><td><code>-H, --height</code></td><td>target height</td><td>from the source</td></tr>
-    <tr><td><code>-s, --size</code></td><td>target size as <code>WIDTHxHEIGHT</code>, <code>WIDTHx</code> or <code>xHEIGHT</code></td><td>—</td></tr>
+    <tr><td><code>-s, --size</code></td><td>target size as <code>WIDTHxHEIGHT</code>, <code>WIDTHx</code>, <code>xHEIGHT</code> or a percentage</td><td>—</td></tr>
+    <tr><td><code>--max</code></td><td>longest side, keeping the aspect ratio</td><td>—</td></tr>
+    <tr><td><code>--no-upscale</code></td><td>never enlarge the image</td><td>off</td></tr>
     <tr><td><code>-m, --mode</code></td><td>resize mode when both sides are set: <code>fit</code>, <code>fill</code>, or <code>stretch</code></td><td><code>fit</code></td></tr>
+    <tr><td><code>--anchor</code></td><td>part kept by <code>fill</code> (and placement in <code>fit</code> padding): <code>top</code>, <code>bottom-left</code>, …</td><td><code>center</code></td></tr>
     <tr><td><code>-q, --quality</code></td><td>quality for JPEG, WebP, AVIF and JPEG XL (1–100)</td><td><code>85</code></td></tr>
+    <tr><td><code>--target-size</code></td><td>best quality that fits a file size, e.g. <code>300KB</code></td><td>—</td></tr>
     <tr><td><code>--lossless</code></td><td>lossless WebP, AVIF or JPEG XL</td><td>off</td></tr>
     <tr><td><code>-f, --format</code></td><td>output format (jpg, png, webp, …)</td><td>from output filename</td></tr>
     <tr><td><code>-p, --pad-color</code></td><td>padding and background color: <code>#RGB</code>, <code>#RRGGBB</code>, <code>#RRGGBBAA</code> or <code>transparent</code></td><td><code>#FFFFFF</code></td></tr>
+    <tr><td><code>-j, --jobs</code></td><td>images processed at once with several inputs</td><td>CPU count</td></tr>
     <tr><td><code>-h, -?, --help</code></td><td>show help</td><td>—</td></tr>
     <tr><td><code>--version</code></td><td>print version</td><td>—</td></tr>
   </table>
@@ -172,6 +190,26 @@ pixr -i input.jpg -o output.png -w 800 -H 600   # explicit flags</pre>
   <p>HEIC/HEIF sources can be read but must be written to another format (JPEG, PNG,
   WebP, …). Input formats are detected from the file's contents, so misnamed files work.
   JPEG 2000 (<code>.jp2</code>) is not supported in either direction.</p>
+</section>
+
+<section class="wrap" id="icons">
+  <h2>App icons</h2>
+  <p><code>pixr icons</code> turns one square image (1024&times;1024 or larger) into every icon a platform needs:</p>
+  <pre class="snippet">pixr icons logo.png                                  # all platforms into ./icons
+pixr icons logo.png -o build/icons --bg "#1e1e2e" --name myapp
+pixr icons artwork.png --platform ios,android</pre>
+  <table>
+    <tr><th>Platform</th><th>Output</th></tr>
+    <tr><td><code>ios</code></td><td><code>AppIcon.appiconset</code> for an Xcode asset catalog</td></tr>
+    <tr><td><code>macos</code></td><td><code>AppIcon.icns</code> and a mac <code>AppIcon.appiconset</code>, shaped to the macOS icon grid</td></tr>
+    <tr><td><code>icon-composer</code></td><td><code>AppIcon.icon</code> for Xcode 26+ (Liquid Glass on iOS, iPadOS, macOS and watchOS)</td></tr>
+    <tr><td><code>android</code></td><td><code>res/</code> with adaptive, themed (monochrome), round and legacy launcher icons; the Play Store icon</td></tr>
+    <tr><td><code>windows</code></td><td>a <code>.ico</code> with 16 to 256 px images</td></tr>
+    <tr><td><code>linux</code></td><td>a <code>hicolor</code> icon theme tree, 16 to 512 px</td></tr>
+    <tr><td><code>web</code></td><td>favicon, PNG and maskable icons, apple-touch icon, web manifest and the <code>&lt;head&gt;</code> tags</td></tr>
+  </table>
+  <p>A logo with transparency keeps it where the platform allows, and sits on <code>--bg</code> with padding where an icon must be opaque.
+  Opaque artwork is used edge to edge. See the <a href="https://github.com/i-rocky/pixr#app-icons">README</a> for the details.</p>
 </section>
 
 <footer class="wrap">

@@ -2,6 +2,8 @@ package image
 
 import (
 	"bytes"
+	"encoding/binary"
+	"fmt"
 	"image"
 	"image/color"
 	"image/gif"
@@ -115,6 +117,105 @@ func TestICNSOutput(t *testing.T) {
 	if s := pic.Bounds().Size(); s.X != 512 || s.Y != 512 {
 		t.Fatalf("largest icon = %v, want 512x512", s)
 	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := icnsEntries(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Every 1x and @2x slot up to 512x512 (256x256@2x); not 512x512@2x.
+	want := map[string]int{"icp4": 16, "icp5": 32, "ic11": 32, "icp6": 64, "ic12": 64, "ic07": 128,
+		"ic08": 256, "ic13": 256, "ic09": 512, "ic14": 512}
+	if fmt.Sprint(entries) != fmt.Sprint(want) {
+		t.Errorf("entries %v, want %v", entries, want)
+	}
+}
+
+func TestEncodeICNS(t *testing.T) {
+	var buf bytes.Buffer
+	if err := EncodeICNS(&buf, solid(1024, 1024, red)); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := icnsEntries(buf.Bytes())
+	if err != nil || len(entries) != 11 || entries["ic10"] != 1024 {
+		t.Errorf("1024 icon entries %v, %v", entries, err)
+	}
+	buf.Reset()
+	if err := EncodeICNS(&buf, solid(16, 16, red)); err != nil {
+		t.Fatal(err)
+	}
+	if entries, _ := icnsEntries(buf.Bytes()); len(entries) != 1 || entries["icp4"] != 16 {
+		t.Errorf("16 icon entries %v", entries)
+	}
+	for _, bad := range []image.Image{solid(10, 10, red), solid(64, 32, red)} {
+		if err := EncodeICNS(&buf, bad); err == nil {
+			t.Errorf("%v accepted", bad.Bounds())
+		}
+	}
+	if _, err := icnsEntries([]byte("icns\x00\x00\x00\x09x")); err == nil {
+		t.Errorf("corrupt ICNS accepted")
+	}
+}
+
+// icnsEntry is one ICNS entry: a type, a length that includes the 8-byte
+// header, and the payload.
+func icnsEntry(typ string, payload []byte) []byte {
+	b := append([]byte(typ), 0, 0, 0, 0)
+	binary.BigEndian.PutUint32(b[4:], uint32(8+len(payload)))
+	return append(b, payload...)
+}
+
+func pngOf(t *testing.T, img image.Image) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// An ICNS file laid out like iconutil's, with a table of contents, a version,
+// legacy RLE bitmaps and masks, an ARGB entry and PNG entries: the largest
+// PNG is the picture.
+func TestDecodeICNSRealLayout(t *testing.T) {
+	body := bytes.Join([][]byte{
+		icnsEntry("TOC ", []byte("ic07\x00\x00\x10\x00")),
+		icnsEntry("icnV", []byte{0x42, 0x40, 0, 0}),
+		icnsEntry("is32", bytes.Repeat([]byte{0x7f}, 300)),
+		icnsEntry("s8mk", bytes.Repeat([]byte{0xff}, 256)),
+		icnsEntry("ic04", append([]byte("ARGB"), bytes.Repeat([]byte{1}, 50)...)),
+		icnsEntry("ic07", pngOf(t, solid(128, 128, blue))),
+		icnsEntry("ic09", pngOf(t, solid(512, 512, red))),
+		icnsEntry("ic08", pngOf(t, solid(256, 256, blue))),
+		icnsEntry("info", []byte("<?xml version=\"1.0\"?><plist/>")),
+	}, nil)
+	file := append([]byte("icns\x00\x00\x00\x00"), body...)
+	binary.BigEndian.PutUint32(file[4:], uint32(len(file)))
+
+	pic, err := Decode(file, FormatICNS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := pic.Bounds().Size(); s.X != 512 || !near(nrgbaAt(pic.Frames[0], 10, 10), red, 0) {
+		t.Errorf("decoded %v %v, want the 512px red entry", s, nrgbaAt(pic.Frames[0], 10, 10))
+	}
+	cfg, err := decodeConfig(file, FormatICNS)
+	if err != nil || cfg.Width != 512 {
+		t.Errorf("config %+v, %v", cfg, err)
+	}
+
+	// Truncated after the PNG entries still yields the largest complete one.
+	cut := file[:len(file)-10]
+	if pic, err := Decode(cut, FormatICNS); err != nil || pic.Bounds().Dx() != 512 {
+		t.Errorf("truncated file: %v", err)
+	}
+	legacy := append([]byte("icns\x00\x00\x00\x00"), icnsEntry("is32", make([]byte, 40))...)
+	binary.BigEndian.PutUint32(legacy[4:], uint32(len(legacy)))
+	if _, err := Decode(legacy, FormatICNS); err == nil || !strings.Contains(err.Error(), "no PNG images") {
+		t.Errorf("legacy-only ICNS: %v", err)
+	}
 }
 
 func TestOutputDimensionRules(t *testing.T) {
@@ -126,7 +227,7 @@ func TestOutputDimensionRules(t *testing.T) {
 		{"x.ico", 512, 512, "ICO images can be at most 256x256"},
 		{"x.webp", 20000, 100, "WebP images can be at most 16383x16383"},
 		{"x.icns", 512, 256, "ICNS icons must be square"},
-		{"x.icns", 16, 16, "at least 32x32"},
+		{"x.icns", 8, 8, "at least 16x16"},
 		{"x.png", 100000, 100000, "too large"},
 		{"x.png", 30000, 30000, "too large"},
 	}
