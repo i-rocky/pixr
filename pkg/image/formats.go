@@ -153,3 +153,20 @@ func UsesQuality(f Format) bool { return formats[f].lossy }
 func SupportsLossless(f Format) bool {
 	return f == FormatWebP || f == FormatAVIF || f == FormatJXL
 }
+
+// Ext is the usual file extension of a format, without the dot.
+func Ext(f Format) string {
+	switch f {
+	case FormatJPEG:
+		return "jpg"
+	case FormatHEIC:
+		return "heic"
+	}
+	return string(f)
+}
+
+// IsImageFile reports whether path has an extension pixr can read.
+func IsImageFile(path string) bool {
+	f, err := FormatFromPath(path)
+	return err == nil && formats[f].canDecode
+}

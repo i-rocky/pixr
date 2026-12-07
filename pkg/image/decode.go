@@ -8,7 +8,6 @@ import (
 	"image/gif"
 	"io"
 	"math"
-	"os"
 
 	"github.com/disintegration/imaging"
 	"github.com/gen2brain/avif"
@@ -55,20 +54,7 @@ func OpenImage(filename string) (image.Image, error) {
 }
 
 // Open reads and decodes an image file, keeping every animation frame.
-func Open(filename string) (*Picture, error) {
-	data, err := os.ReadFile(filename)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open file: %w", err)
-	}
-	format, ok := sniffFormat(data)
-	if !ok {
-		format, err = FormatFromPath(filename)
-		if err != nil {
-			return nil, fmt.Errorf("unrecognized image data in %s: %w", filename, err)
-		}
-	}
-	return Decode(data, format)
-}
+func Open(filename string) (*Picture, error) { return Load(filename, nil) }
 
 // Decode decodes image data of the given format.
 func Decode(data []byte, format Format) (*Picture, error) {
@@ -316,3 +302,9 @@ func opaque(img image.Image) bool {
 	}
 	return true
 }
+
+// IsOpaque reports whether every pixel of img is fully opaque.
+func IsOpaque(img image.Image) bool { return opaque(img) }
+
+// FormatName is the display name of a format, such as "JPEG XL".
+func FormatName(f Format) string { return formatName(f) }

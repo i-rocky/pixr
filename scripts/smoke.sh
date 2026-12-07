@@ -25,6 +25,21 @@ done
 "$bin" "$fixtures/ref.png" "$work/icon.icns" -s 512x512 >/dev/null
 "$bin" "$fixtures/anim.gif" "$work/anim.webp" -w 20 | grep -q "3 frames"
 
+# Sizing options, standard input/output, batch, info and icons.
+"$bin" "$fixtures/ref.png" "$work/half.png" -s 50% | grep -q "48x32"
+"$bin" "$fixtures/ref.png" "$work/max.png" --max 500 --no-upscale | grep -q "96x64"
+"$bin" "$fixtures/ref.png" "$work/target.jpg" --target-size 2KB | grep -q "quality"
+"$bin" - - -f webp < "$fixtures/ref.png" 2>/dev/null | "$bin" info - | grep -q "WebP"
+"$bin" "$fixtures/ref.png" "$fixtures/anim.gif" -o "$work/batch/" -f webp -w 20 >/dev/null
+[ -s "$work/batch/ref.webp" ] && [ -s "$work/batch/anim.webp" ]
+"$bin" info "$fixtures/icc.jpg" --json | grep -q '"color_profile"'
+"$bin" icons "$fixtures/ref_alpha.png" -o "$work/icons" --bg '#123456' >/dev/null 2>&1
+for f in ios/AppIcon.appiconset/Contents.json macos/AppIcon.icns icon-composer/AppIcon.icon/icon.json \
+         android/res/mipmap-anydpi-v26/ic_launcher.xml windows/ref_alpha.ico \
+         linux/hicolor/512x512/apps/ref_alpha.png web/site.webmanifest; do
+  [ -s "$work/icons/$f" ] || { echo "icons: missing $f" >&2; exit 1; }
+done
+
 if "$bin" "$fixtures/ref.png" "$work/fail.jp2" 2>/dev/null; then
   echo "expected writing JPEG 2000 to fail" >&2
   exit 1

@@ -100,3 +100,33 @@ jobs:
           name: ci-windows-binary
           path: dist
       - run: scripts/check-linking.sh dist/pixr.exe
+
+  icons:
+    name: Icon sets pass ${{ matrix.tool }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            tool: apple
+          - os: ubuntu-latest
+            tool: android
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Select the newest Xcode
+        if: matrix.tool == 'apple'
+        run: |
+          xcode="$(ls -d /Applications/Xcode_*.app | sort -V | tail -n1)"
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+
+      - name: Build
+        run: go build -o pixr .
+
+      - name: Validate
+        run: scripts/validate-icons.sh ./pixr ${{ matrix.tool }}
