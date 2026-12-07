@@ -3,219 +3,624 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>pixr — resize, crop, pad, and convert images from the command line</title>
-<meta name="description" content="pixr is a cross-platform CLI image manipulation tool written in Go. Resize with fit/fill/stretch modes, convert between JPEG, PNG, GIF, WebP, AVIF, JPEG XL, HEIC and more — one binary.">
+<title>pixr: resize, convert and make app icons from the command line</title>
+<meta name="description" content="pixr is a fast, cross-platform command-line tool for resizing and converting images (JPEG, PNG, WebP, AVIF, HEIC, JPEG XL and more), batch processing, and generating app icon sets for iOS, macOS, Android, Windows, Linux and the web.">
+<meta property="og:title" content="pixr: images from the command line">
+<meta property="og:description" content="Resize, convert, batch-process and make app icon sets for every platform with one small binary.">
+<meta property="og:url" content="https://i-rocky.github.io/pixr/">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#0b0d12">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff7a59'/%3E%3Cpath d='M9 23V9h7a5 5 0 0 1 0 10h-7' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <script defer src="https://cdn.jsdelivr.net/npm/x-zsh@0.7/x-zsh.min.js"></script>
 <style>
 :root {
-  --bg: #0d1117;
-  --panel: #161b22;
-  --border: #30363d;
-  --text: #e6edf3;
-  --muted: #8b949e;
-  --accent: #f78166;
-  --accent-dim: #5a2d1e;
-  --good: #3fb950;
+  color-scheme: dark;
+  --bg: #0b0d12;
+  --bg-soft: #10131a;
+  --panel: #141821;
+  --panel-2: #1a1f2a;
+  --border: #252b38;
+  --border-strong: #343c4d;
+  --text: #e8ebf2;
+  --text-2: #b4bccb;
+  --muted: #7f899c;
+  --accent: #ff7a59;
+  --accent-2: #ffb199;
+  --accent-bg: rgba(255, 122, 89, .12);
+  --good: #4ade80;
+  --code-bg: #0a0c10;
+  --shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 20px 40px -24px rgba(0,0,0,.6);
+  --radius: 12px;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+  --sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
-* { margin: 0; padding: 0; box-sizing: border-box; }
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --bg: #ffffff;
+    --bg-soft: #f7f8fa;
+    --panel: #ffffff;
+    --panel-2: #f3f4f7;
+    --border: #e4e7ec;
+    --border-strong: #d0d5dd;
+    --text: #101828;
+    --text-2: #344054;
+    --muted: #667085;
+    --accent: #e8552f;
+    --accent-2: #c2410c;
+    --accent-bg: rgba(232, 85, 47, .08);
+    --good: #16a34a;
+    --code-bg: #0d1117;
+    --shadow: 0 1px 2px rgba(16,24,40,.05), 0 12px 32px -16px rgba(16,24,40,.18);
+  }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; scroll-padding-top: 76px; }
 body {
-  background: var(--bg);
-  color: var(--text);
-  font: 16px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--bg); color: var(--text);
+  font: 16px/1.6 var(--sans);
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
 }
-code, pre, .term { font-family: ui-monospace, "SFMono-Regular", "Cascadia Code", Menlo, Consolas, monospace; }
-.wrap { max-width: 880px; margin: 0 auto; padding: 0 24px; }
-header { padding: 72px 0 40px; text-align: center; }
-.logo { font-size: 44px; font-weight: 700; letter-spacing: -1px; }
-.logo .bar { color: var(--accent); }
-.tagline { color: var(--muted); font-size: 20px; margin-top: 8px; }
-.badges { margin-top: 20px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
-.badge {
-  border: 1px solid var(--border); border-radius: 999px;
-  padding: 4px 14px; font-size: 13px; color: var(--muted);
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: 3px; }
+code, pre, kbd { font-family: var(--mono); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Navigation */
+.nav {
+  position: sticky; top: 0; z-index: 20;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: saturate(180%) blur(12px); -webkit-backdrop-filter: saturate(180%) blur(12px);
+  border-bottom: 1px solid var(--border);
 }
-.badge.hot { border-color: var(--accent-dim); color: var(--accent); }
-.cta { margin-top: 28px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+.nav .wrap { display: flex; align-items: center; gap: 28px; height: 60px; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-weight: 700; font-size: 18px; letter-spacing: -.02em; }
+.brand:hover { text-decoration: none; }
+.brand-mark { width: 26px; height: 26px; }
+.version {
+  font: 500 12px/1 var(--mono); color: var(--muted);
+  border: 1px solid var(--border); border-radius: 999px; padding: 4px 8px;
+}
+.nav-links { display: flex; gap: 22px; margin-left: auto; }
+.nav-links a { color: var(--text-2); font-size: 14.5px; font-weight: 500; }
+.nav-links a:hover { color: var(--text); text-decoration: none; }
+.gh {
+  display: inline-flex; align-items: center; gap: 8px; color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; font-size: 14px; font-weight: 500;
+}
+.gh:hover { border-color: var(--border-strong); text-decoration: none; }
+.gh svg { width: 16px; height: 16px; fill: currentColor; }
+@media (max-width: 860px) { .nav-links { display: none; } .gh { margin-left: auto; } }
+
+/* Hero */
+.hero { position: relative; padding: 80px 0 72px; overflow: hidden; }
+.hero::before {
+  content: ""; position: absolute; inset: -40% -10% auto; height: 640px; pointer-events: none;
+  background: radial-gradient(closest-side, var(--accent-bg), transparent 70%);
+}
+.hero .wrap { position: relative; display: grid; grid-template-columns: 1fr 1.08fr; gap: 56px; align-items: center; }
+@media (max-width: 960px) { .hero .wrap { grid-template-columns: 1fr; gap: 40px; } .hero { padding-top: 56px; } }
+.eyebrow {
+  display: inline-flex; align-items: center; gap: 8px; color: var(--text-2);
+  font-size: 13px; font-weight: 500; border: 1px solid var(--border); border-radius: 999px;
+  padding: 5px 12px 5px 6px; background: var(--panel);
+}
+.eyebrow b { background: var(--accent-bg); color: var(--accent); border-radius: 999px; padding: 2px 8px; font-weight: 600; }
+h1 { font-size: clamp(38px, 5.2vw, 58px); line-height: 1.06; letter-spacing: -.035em; margin: 20px 0 18px; font-weight: 750; }
+h1 .grad { background: linear-gradient(90deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lede { font-size: 18.5px; color: var(--text-2); max-width: 34em; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
 .btn {
-  display: inline-block; padding: 10px 22px; border-radius: 8px;
-  text-decoration: none; font-weight: 600; font-size: 15px;
+  display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 20px; border-radius: 10px;
+  font-weight: 600; font-size: 15px; border: 1px solid transparent; cursor: pointer;
 }
-.btn.primary { background: var(--accent); color: #04121f; }
-.btn.ghost { border: 1px solid var(--border); color: var(--text); }
-.term {
-  background: #010409; border: 1px solid var(--border); border-radius: 10px;
-  padding: 18px 20px; font-size: 13.5px; line-height: 1.7; overflow-x: auto;
-  text-align: left; white-space: pre; color: #c9d1d9;
+.btn:hover { text-decoration: none; }
+.btn-primary { background: var(--accent); color: #fff; box-shadow: 0 8px 24px -10px var(--accent); }
+.btn-primary:hover { filter: brightness(1.06); }
+.btn-secondary { background: var(--panel); color: var(--text); border-color: var(--border); }
+.btn-secondary:hover { border-color: var(--border-strong); }
+.quick {
+  margin-top: 26px; display: flex; align-items: center; gap: 10px; max-width: 480px;
+  background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px; padding: 6px 6px 6px 14px;
+  font: 14px var(--mono); color: #e6edf3;
 }
-.term .dim { color: var(--muted); }
-.term .pct { color: var(--good); }
-.term .fill { color: var(--accent); }
-.hero-term { margin: 36px auto 0; max-width: 820px; }
-x-zsh { text-align: start; }
-section { padding: 40px 0; border-top: 1px solid var(--border); }
-h2 { font-size: 26px; margin-bottom: 18px; letter-spacing: -0.5px; }
-h3 { font-size: 18px; margin: 22px 0 8px; }
-p { color: var(--muted); margin-bottom: 12px; }
-p strong, li strong { color: var(--text); }
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 20px; }
-.card {
-  background: var(--panel); border: 1px solid var(--border);
-  border-radius: 10px; padding: 18px 20px;
+.quick .prompt { color: #7f899c; user-select: none; }
+.quick code { flex: 1; overflow-x: auto; white-space: nowrap; }
+.hero-meta { margin-top: 14px; color: var(--muted); font-size: 13.5px; }
+.hero-term { border-radius: 14px; box-shadow: 0 30px 80px -30px rgba(0,0,0,.65); }
+x-zsh { text-align: start; display: block; }
+
+/* Sections */
+section.block { padding: 88px 0; border-top: 1px solid var(--border); }
+section.alt { background: var(--bg-soft); }
+.kicker { color: var(--accent); font-weight: 600; font-size: 13.5px; letter-spacing: .06em; text-transform: uppercase; }
+h2 { font-size: clamp(28px, 3.4vw, 38px); line-height: 1.15; letter-spacing: -.03em; margin: 10px 0 14px; font-weight: 720; }
+.section-lede { color: var(--text-2); font-size: 17.5px; max-width: 42em; }
+h3 { font-size: 17px; letter-spacing: -.01em; font-weight: 650; }
+p { color: var(--text-2); }
+.muted { color: var(--muted); }
+
+/* Format strip */
+.strip { padding: 26px 0; border-top: 1px solid var(--border); }
+.strip .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 26px; }
+.strip span { color: var(--muted); font: 600 13px/1 var(--mono); letter-spacing: .04em; }
+.strip .label { font-family: var(--sans); font-weight: 500; letter-spacing: 0; color: var(--text-2); }
+
+/* Feature grid */
+.features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 44px; }
+@media (max-width: 960px) { .features { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 620px) { .features { grid-template-columns: 1fr; } }
+.feature {
+  background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 24px; box-shadow: var(--shadow);
 }
-.card h3 { margin: 0 0 8px; font-size: 16px; }
-.card p { font-size: 14px; margin: 0; }
-pre.snippet {
-  background: #010409; border: 1px solid var(--border); border-radius: 8px;
-  padding: 14px 18px; font-size: 14px; overflow-x: auto; margin: 10px 0 18px;
+.feature .ico {
+  width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center;
+  background: var(--accent-bg); color: var(--accent); margin-bottom: 16px;
 }
-table { width: 100%; border-collapse: collapse; font-size: 14.5px; margin: 14px 0; }
-th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); }
-th { color: var(--muted); font-weight: 600; }
-td code { background: var(--panel); padding: 2px 6px; border-radius: 4px; font-size: 13px; }
-footer { padding: 36px 0 48px; color: var(--muted); font-size: 14px; text-align: center; }
-footer a { color: var(--accent); text-decoration: none; }
-a { color: var(--accent); }
+.feature .ico svg { width: 20px; height: 20px; }
+.feature p { font-size: 15px; margin-top: 8px; }
+.feature code, .prose code, td code, li code {
+  font-size: .86em; background: var(--panel-2); border: 1px solid var(--border);
+  border-radius: 5px; padding: 1px 5px; color: var(--text);
+}
+.checks { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px 32px; margin-top: 36px; list-style: none; }
+@media (max-width: 720px) { .checks { grid-template-columns: 1fr; } }
+.checks li { display: flex; gap: 10px; color: var(--text-2); font-size: 15px; }
+.checks li::before {
+  content: ""; flex: none; width: 18px; height: 18px; margin-top: 3px; border-radius: 50%;
+  background: var(--accent-bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23ff7a59' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 10.5l3.2 3L15 6.5'/%3E%3C/svg%3E") center/12px no-repeat;
+}
+
+/* Code blocks */
+.code {
+  position: relative; background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px;
+  margin: 12px 0 0; color: #e6edf3;
+}
+.code pre { padding: 16px 52px 16px 18px; overflow-x: auto; font-size: 14px; line-height: 1.7; }
+.code .c { color: #7f899c; }
+.code .p { color: #7f899c; user-select: none; }
+.copy {
+  position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; border-radius: 8px;
+  display: grid; place-items: center; cursor: pointer; color: #9aa4b6;
+  background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08);
+}
+.copy:hover { color: #fff; background: rgba(255,255,255,.08); }
+.copy svg { width: 15px; height: 15px; }
+.copy.done { color: var(--good); }
+.quick .copy { position: static; flex: none; }
+
+/* Install tabs */
+.install { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 56px; align-items: start; }
+@media (max-width: 900px) { .install { grid-template-columns: minmax(0, 1fr); gap: 28px; } }
+.tabs { margin-top: 4px; }
+.tablist { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 11px; }
+.tab {
+  flex: 1 1 auto; border: 0; background: none; color: var(--text-2); cursor: pointer;
+  font: 600 14px var(--sans); padding: 8px 12px; border-radius: 8px; white-space: nowrap;
+}
+.tab:hover { color: var(--text); }
+.tab[aria-selected="true"] { background: var(--panel); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+.panel { padding-top: 14px; }
+.panel[hidden] { display: none; }
+.panel p { font-size: 14.5px; margin-top: 12px; }
+.platforms { list-style: none; margin-top: 22px; display: grid; gap: 12px; }
+.platforms li { display: grid; grid-template-columns: 76px 1fr; gap: 12px; color: var(--text-2); font-size: 15px; }
+.platforms b { color: var(--text); font-weight: 600; }
+
+/* Recipes */
+.recipes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; margin-top: 40px; }
+@media (max-width: 860px) { .recipes { grid-template-columns: 1fr; } }
+.recipe { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 20px 18px; box-shadow: var(--shadow); }
+.recipe h3 { font-size: 15.5px; }
+.recipe .code { margin-top: 12px; }
+.recipe .code pre { font-size: 13.2px; padding-right: 48px; }
+
+/* Resize modes */
+.modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 40px; }
+@media (max-width: 760px) { .modes { grid-template-columns: 1fr; } }
+.mode { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+.mode svg { width: 100%; height: auto; display: block; margin-bottom: 14px; border-radius: 8px; background: var(--panel-2); }
+.mode h3 code { font-size: 15px; color: var(--accent); background: none; border: 0; padding: 0; }
+.mode p { font-size: 14.5px; margin-top: 6px; }
+
+/* Tables */
+.table-wrap { margin-top: 28px; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--border); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+th { color: var(--muted); font-weight: 600; font-size: 12.5px; text-transform: uppercase; letter-spacing: .05em; background: var(--panel-2); }
+td { color: var(--text-2); }
+td:first-child { white-space: nowrap; color: var(--text); }
+.yes { color: var(--good); font-weight: 600; }
+.no { color: var(--muted); }
+details.ref { margin-top: 28px; }
+details.ref summary {
+  cursor: pointer; font-weight: 600; color: var(--text); list-style: none; display: inline-flex; gap: 8px; align-items: center;
+}
+details.ref summary::-webkit-details-marker { display: none; }
+details.ref summary::before { content: "›"; display: inline-block; transition: transform .15s; color: var(--accent); font-size: 20px; line-height: 1; }
+details.ref[open] summary::before { transform: rotate(90deg); }
+
+/* Icon platforms */
+.icon-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 40px; }
+@media (max-width: 960px) { .icon-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 520px) { .icon-grid { grid-template-columns: 1fr; } }
+.plat { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
+.plat h3 { font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.plat h3 code { font-size: 12px; color: var(--muted); background: none; border: 0; padding: 0; font-weight: 500; }
+.plat p { font-size: 14px; margin-top: 6px; }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 48px; align-items: start; }
+@media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
+.split h3 { margin-bottom: 8px; }
+.split p + p { margin-top: 10px; }
+.term-out pre { color: #c9d1d9; }
+
+/* Footer */
+footer { border-top: 1px solid var(--border); padding: 40px 0 56px; color: var(--muted); font-size: 14px; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 28px; align-items: center; justify-content: space-between; }
+footer nav { display: flex; gap: 22px; flex-wrap: wrap; }
+footer nav a { color: var(--text-2); }
 </style>
 </head>
 <body>
 
-<header class="wrap">
-  <div class="logo">pix<span class="bar">r</span></div>
-  <div class="tagline">Resize, crop, pad, and convert images from the command line.</div>
-  <div class="badges">
-    <span class="badge hot">One tiny binary</span>
-    <span class="badge">Cross-platform</span>
-    <span class="badge">Go</span>
-    <span class="badge">MIT</span>
-  </div>
-  <div class="cta">
-    <a class="btn primary" href="#install">Install</a>
-    <a class="btn ghost" href="https://github.com/i-rocky/pixr">GitHub</a>
-  </div>
-  <div class="hero-term">
-  <x-zsh os="ubuntu" plugins="go" height="280" loop loop-delay="3000">
-    cmd: pixr IMG_0412.HEIC photo.jpg -w 2048
-    delay[700]:
-    success: Wrote photo.jpg (2048x1536 jpeg)
-    delay[800]:
-    note: pad to a square with a custom color
-    cmd: pixr logo.png icon.png -s 256x256 -p "#0d1117"
-    delay[400]:
-    success: Wrote icon.png (256x256 png)
-    delay[800]:
-    note: every app icon, every platform
-    cmd: pixr icons logo.png --bg "#0d1117"
-    delay[900]:
-    success: Wrote 57 files to icons
-  </x-zsh>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-gh" viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></symbol>
+</svg>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="pixr home">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#ff7a59"/><path d="M9 23V9h7a5 5 0 0 1 0 10h-7" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      pixr
+      <span class="version" id="version">v1.2.0</span>
+    </a>
+    <nav class="nav-links" aria-label="Sections">
+      <a href="#features">Features</a>
+      <a href="#install">Install</a>
+      <a href="#usage">Usage</a>
+      <a href="#icons">App icons</a>
+      <a href="#formats">Formats</a>
+    </nav>
+    <a class="gh" href="https://github.com/i-rocky/pixr"><svg aria-hidden="true"><use href="#i-gh"/></svg>GitHub</a>
   </div>
 </header>
 
-<section class="wrap" id="why">
-  <h2>Why</h2>
-  <p>Resizing one image shouldn't mean opening an editor or memorizing an ImageMagick
-  incantation. pixr is a single cross-platform binary: point it at an input and an
-  output, optionally give it a size and a mode, and it does the obvious thing —
-  format conversion included, inferred from the output filename.</p>
-  <div class="grid">
-    <div class="card"><h3>Three resize modes</h3><p><code>fit</code> scales up or down to fit your box, <code>fill</code> covers the box and crops the excess, <code>stretch</code> hits the exact dimensions. Padding color is yours to pick, transparent included.</p></div>
-    <div class="card"><h3>Format conversion built in</h3><p>Read and write JPEG, PNG, GIF, BMP, TIFF, WebP, AVIF, JPEG XL, ICO, and ICNS, and read HEIC/HEIF straight off your phone. Photos come out upright, and animations keep every frame.</p></div>
-    <div class="card"><h3>Zero ceremony</h3><p><code>pixr input.jpg output.png</code> converts and keeps the size. Give just <code>-w</code> or <code>-H</code>, a percentage, or <code>--max</code> for the longest side — override only what you need.</p></div>
-    <div class="card"><h3>Whole folders at once</h3><p><code>pixr photos/ -o web/ --max 2048 --no-upscale --target-size 500KB -f jpg</code> converts in parallel, never enlarges, and finds the best quality under your size limit. Inputs can be URLs or a pipe.</p></div>
-    <div class="card"><h3>App icons for every platform</h3><p><code>pixr icons logo.png</code> writes an Xcode asset catalog and Icon Composer file, Android adaptive and themed icons, a Windows <code>.ico</code>, a Linux icon theme and web favicons, checked against Xcode and the Android build tools.</p></div>
-    <div class="card"><h3>Know your images</h3><p><code>pixr info</code> shows format, displayed size, animation, transparency and color profile, as text or JSON.</p></div>
+<main id="top">
+
+<section class="hero">
+  <div class="wrap">
+    <div>
+      <span class="eyebrow"><b>New in 1.2</b> App icon sets, batch mode, URLs</span>
+      <h1>Images, handled<br>from <span class="grad">one command.</span></h1>
+      <p class="lede">pixr resizes and converts images between every common format, processes whole folders in parallel, and turns one logo into the app icons each platform expects. One small binary for Linux, macOS and Windows.</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#install">Install pixr</a>
+        <a class="btn btn-secondary" href="#usage">Read the guide</a>
+      </div>
+      <div class="quick" aria-label="Install with Homebrew">
+        <span class="prompt">$</span>
+        <code>brew install i-rocky/tap/pixr</code>
+        <button class="copy" type="button" data-copy="brew install i-rocky/tap/pixr" aria-label="Copy command"><svg><use href="#i-copy"/></svg></button>
+      </div>
+      <p class="hero-meta">Also on apt, Scoop and <code>go install</code> · MIT licensed</p>
+    </div>
+    <div class="hero-term">
+      <x-zsh os="ubuntu" plugins="go" height="330" loop loop-delay="3000">
+        cmd: pixr IMG_0412.HEIC photo.jpg --max 2048
+        delay[700]:
+        success: Wrote photo.jpg (2048x1536 jpeg)
+        delay[800]:
+        note: a whole folder, each under 500 KB
+        cmd: pixr shots/ -o web/ -f webp --max 1200 --target-size 500KB
+        delay[900]:
+        success: Wrote web/home.webp (1200x750 webp, quality 82, 412 KB)
+        success: Wrote web/pricing.webp (1200x900 webp, quality 77, 487 KB)
+        delay[800]:
+        note: every app icon, every platform
+        cmd: pixr icons logo.png --bg "#0d1117"
+        delay[900]:
+        success: Wrote 57 files to icons
+      </x-zsh>
+    </div>
   </div>
 </section>
 
-<section class="wrap" id="install">
-  <h2>Install</h2>
-  <h3>Scoop (Windows)</h3>
-  <pre class="snippet">scoop bucket add rocky https://github.com/i-rocky/scoop-bucket
-scoop install pixr</pre>
-  <h3>Homebrew (macOS / Linux)</h3>
-  <pre class="snippet">brew tap i-rocky/tap &amp;&amp; brew install pixr</pre>
-  <h3>Manual</h3>
-  <p>Grab a prebuilt binary from <a href="https://github.com/i-rocky/pixr/releases">GitHub Releases</a> —
-  darwin, linux, and windows builds for x86_64 and aarch64 — and drop it on your <code>PATH</code>.</p>
+<div class="strip" aria-label="Supported formats">
+  <div class="wrap">
+    <span class="label">Reads and writes</span>
+    <span>JPEG</span><span>PNG</span><span>WEBP</span><span>AVIF</span><span>JPEG XL</span><span>GIF</span><span>TIFF</span><span>BMP</span><span>ICO</span><span>ICNS</span>
+    <span class="label">· reads</span><span>HEIC</span>
+  </div>
+</div>
+
+<section class="block alt" id="features">
+  <div class="wrap">
+    <div class="kicker">Features</div>
+    <h2>Everything you reach for an image editor to do, without opening one.</h2>
+    <p class="section-lede">Sensible defaults, predictable output, and flags only for what you want to change.</p>
+    <div class="features">
+      <article class="feature">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></div>
+        <h3>Resize the way you mean</h3>
+        <p>Fit, fill or stretch to a box; a width, a height, a percentage or the longest side. <code>--no-upscale</code> leaves small images alone and <code>--anchor</code> picks what a crop keeps.</p>
+      </article>
+      <article class="feature">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h11l-3-3M20 17H9l3 3"/></svg></div>
+        <h3>Every common format</h3>
+        <p>Convert between JPEG, PNG, WebP, AVIF, JPEG XL, GIF, TIFF, BMP, ICO and ICNS, and read HEIC photos straight off a phone. Formats are detected from the file's contents.</p>
+      </article>
+      <article class="feature">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></div>
+        <h3>Whole folders, in parallel</h3>
+        <p>Give files, folders or patterns and an output folder. Every core is used, results print in order, and one bad file never stops the rest.</p>
+      </article>
+      <article class="feature">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg></div>
+        <h3>Hit a file size</h3>
+        <p><code>--target-size 300KB</code> searches for the highest quality that fits, so uploads stop bouncing off size limits.</p>
+      </article>
+      <article class="feature">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4.5"/><circle cx="12" cy="12" r="3.5"/></svg></div>
+        <h3>App icons for every platform</h3>
+        <p><code>pixr icons</code> writes Xcode asset catalogs and an Icon Composer file, Android adaptive and themed icons, a Windows <code>.ico</code>, a Linux icon theme and web favicons.</p>
+      </article>
+      <article class="feature">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10M7 9h10M7 14h6M4 20h16"/></svg></div>
+        <h3>Scripts and pipelines</h3>
+        <p>Read from URLs or standard input, write to standard output, and describe images with <code>pixr info --json</code>.</p>
+      </article>
+    </div>
+    <ul class="checks">
+      <li>Photos come out upright: EXIF and HEIF rotation are applied</li>
+      <li>Animated GIF, WebP and AVIF keep every frame and their timing</li>
+      <li>Transparency is kept, or filled with your color where a format has none</li>
+      <li>Color profiles carry over between JPEG and PNG</li>
+      <li>Writes are atomic: a failure never leaves a broken file behind</li>
+      <li>Self-contained binaries for Linux, macOS and Windows, static on Linux and Windows</li>
+    </ul>
+  </div>
 </section>
 
-<section class="wrap" id="usage">
-  <h2>Usage</h2>
-  <pre class="snippet">pixr input.jpg output.png                       # convert, keep the size
-pixr input.jpg output.png -w 800                # 800 wide, height keeps aspect
-pixr input.jpg output.png -s 800x600            # fit in 800x600, pad the rest
-pixr input.png output.png -s 512x512 -p transparent
-pixr input.jpg thumb.jpg -s 300x300 -m fill --anchor top
-pixr input.png upload.jpg --target-size 300KB   # best quality under 300 KB
-pixr *.heic -o out/ -f jpg -s 50%               # a batch into a folder
-pixr https://example.com/a.png a.webp           # read from a URL
-pixr anim.gif anim.webp -w 240                  # animations keep every frame
-pixr icons logo.png --bg "#1e1e2e"              # app icon sets
-pixr info photo.heic                            # describe an image</pre>
-  <table>
-    <tr><th>Flag</th><th>What it does</th><th>Default</th></tr>
-    <tr><td><code>-i, --input</code></td><td>input image file, URL or <code>-</code> (or first positional argument)</td><td>—</td></tr>
-    <tr><td><code>-o, --output</code></td><td>output image file, <code>-</code>, or a folder for several inputs</td><td>—</td></tr>
-    <tr><td><code>-w, --width</code></td><td>target width</td><td>from the source</td></tr>
-    <tr><td><code>-H, --height</code></td><td>target height</td><td>from the source</td></tr>
-    <tr><td><code>-s, --size</code></td><td>target size as <code>WIDTHxHEIGHT</code>, <code>WIDTHx</code>, <code>xHEIGHT</code> or a percentage</td><td>—</td></tr>
-    <tr><td><code>--max</code></td><td>longest side, keeping the aspect ratio</td><td>—</td></tr>
-    <tr><td><code>--no-upscale</code></td><td>never enlarge the image</td><td>off</td></tr>
-    <tr><td><code>-m, --mode</code></td><td>resize mode when both sides are set: <code>fit</code>, <code>fill</code>, or <code>stretch</code></td><td><code>fit</code></td></tr>
-    <tr><td><code>--anchor</code></td><td>part kept by <code>fill</code> (and placement in <code>fit</code> padding): <code>top</code>, <code>bottom-left</code>, …</td><td><code>center</code></td></tr>
-    <tr><td><code>-q, --quality</code></td><td>quality for JPEG, WebP, AVIF and JPEG XL (1–100)</td><td><code>85</code></td></tr>
-    <tr><td><code>--target-size</code></td><td>best quality that fits a file size, e.g. <code>300KB</code></td><td>—</td></tr>
-    <tr><td><code>--lossless</code></td><td>lossless WebP, AVIF or JPEG XL</td><td>off</td></tr>
-    <tr><td><code>-f, --format</code></td><td>output format (jpg, png, webp, …)</td><td>from output filename</td></tr>
-    <tr><td><code>-p, --pad-color</code></td><td>padding and background color: <code>#RGB</code>, <code>#RRGGBB</code>, <code>#RRGGBBAA</code> or <code>transparent</code></td><td><code>#FFFFFF</code></td></tr>
-    <tr><td><code>-j, --jobs</code></td><td>images processed at once with several inputs</td><td>CPU count</td></tr>
-    <tr><td><code>-h, -?, --help</code></td><td>show help</td><td>—</td></tr>
-    <tr><td><code>--version</code></td><td>print version</td><td>—</td></tr>
-  </table>
-  <h3>Supported formats</h3>
-  <table>
-    <tr><th>Format</th><th>Read</th><th>Write</th></tr>
-    <tr><td>JPEG (<code>.jpg</code>, <code>.jpeg</code>)</td><td>✅</td><td>✅</td></tr>
-    <tr><td>PNG (<code>.png</code>)</td><td>✅</td><td>✅</td></tr>
-    <tr><td>GIF (<code>.gif</code>)</td><td>✅</td><td>✅</td></tr>
-    <tr><td>BMP (<code>.bmp</code>)</td><td>✅</td><td>✅</td></tr>
-    <tr><td>TIFF (<code>.tiff</code>, <code>.tif</code>)</td><td>✅</td><td>✅</td></tr>
-    <tr><td>WebP (<code>.webp</code>)</td><td>✅</td><td>✅</td></tr>
-    <tr><td>AVIF (<code>.avif</code>)</td><td>✅</td><td>✅</td></tr>
-    <tr><td>JPEG XL (<code>.jxl</code>)</td><td>✅</td><td>✅</td></tr>
-    <tr><td>ICO (<code>.ico</code>)</td><td>✅</td><td>✅</td></tr>
-    <tr><td>ICNS (<code>.icns</code>)</td><td>✅</td><td>✅</td></tr>
-    <tr><td>HEIC/HEIF (<code>.heic</code>, <code>.heif</code>)</td><td>✅</td><td>read-only</td></tr>
-  </table>
-  <p>HEIC/HEIF sources can be read but must be written to another format (JPEG, PNG,
-  WebP, …). Input formats are detected from the file's contents, so misnamed files work.
-  JPEG 2000 (<code>.jp2</code>) is not supported in either direction.</p>
+<section class="block" id="install">
+  <div class="wrap install">
+    <div>
+      <div class="kicker">Install</div>
+      <h2>Get pixr in a minute.</h2>
+      <p class="section-lede">Packages are updated automatically with every release.</p>
+      <ul class="platforms">
+        <li><b>Linux</b><span>x86_64, aarch64<br><span class="muted">apt, Homebrew, binary</span></span></li>
+        <li><b>macOS</b><span>Apple silicon, Intel<br><span class="muted">Homebrew, binary</span></span></li>
+        <li><b>Windows</b><span>x86_64<br><span class="muted">Scoop, binary</span></span></li>
+      </ul>
+    </div>
+    <div class="tabs" data-tabs>
+      <div class="tablist" role="tablist" aria-label="Installation method">
+        <button class="tab" role="tab" id="tab-apt" aria-controls="p-apt" aria-selected="true" data-os="linux">apt</button>
+        <button class="tab" role="tab" id="tab-brew" aria-controls="p-brew" aria-selected="false" tabindex="-1" data-os="mac">Homebrew</button>
+        <button class="tab" role="tab" id="tab-scoop" aria-controls="p-scoop" aria-selected="false" tabindex="-1" data-os="windows">Scoop</button>
+        <button class="tab" role="tab" id="tab-go" aria-controls="p-go" aria-selected="false" tabindex="-1">Go</button>
+        <button class="tab" role="tab" id="tab-bin" aria-controls="p-bin" aria-selected="false" tabindex="-1">Binary</button>
+      </div>
+      <div class="panel" role="tabpanel" id="p-apt" aria-labelledby="tab-apt">
+        <div class="code"><pre><span class="c"># Debian, Ubuntu and derivatives (amd64, arm64)</span>
+curl -fsSL https://apt.clapbox.net/rocky-oss.gpg \
+  | sudo tee /usr/share/keyrings/rocky-oss.gpg &gt;/dev/null
+echo "deb [signed-by=/usr/share/keyrings/rocky-oss.gpg] https://apt.clapbox.net stable main" \
+  | sudo tee /etc/apt/sources.list.d/rocky-oss.list
+sudo apt update &amp;&amp; sudo apt install pixr</pre><button class="copy" type="button" aria-label="Copy commands"><svg><use href="#i-copy"/></svg></button></div>
+        <p class="muted">A signed repository for amd64 and arm64; <code>sudo apt upgrade</code> keeps pixr current.</p>
+      </div>
+      <div class="panel" role="tabpanel" id="p-brew" aria-labelledby="tab-brew" hidden>
+        <div class="code"><pre><span class="c"># macOS and Linux</span>
+brew install i-rocky/tap/pixr</pre><button class="copy" type="button" aria-label="Copy commands"><svg><use href="#i-copy"/></svg></button></div>
+        <p class="muted">Update with <code>brew upgrade pixr</code>.</p>
+      </div>
+      <div class="panel" role="tabpanel" id="p-scoop" aria-labelledby="tab-scoop" hidden>
+        <div class="code"><pre><span class="c"># Windows (PowerShell)</span>
+scoop bucket add rocky https://github.com/i-rocky/scoop-bucket
+scoop install pixr</pre><button class="copy" type="button" aria-label="Copy commands"><svg><use href="#i-copy"/></svg></button></div>
+        <p class="muted">Update with <code>scoop update pixr</code>.</p>
+      </div>
+      <div class="panel" role="tabpanel" id="p-go" aria-labelledby="tab-go" hidden>
+        <div class="code"><pre>go install github.com/i-rocky/pixr@latest</pre><button class="copy" type="button" aria-label="Copy commands"><svg><use href="#i-copy"/></svg></button></div>
+        <p class="muted">HEIC support needs cgo and a C compiler (gcc, clang or Xcode's command line tools). Without one (<code>CGO_ENABLED=0</code>) everything but HEIC works. With MinGW on Windows, set <code>CGO_CFLAGS</code> and <code>CGO_CXXFLAGS</code> to <code>-O2 -g -DLIBDE265_STATIC_BUILD</code>.</p>
+      </div>
+      <div class="panel" role="tabpanel" id="p-bin" aria-labelledby="tab-bin" hidden>
+        <p style="margin-top:0">Download the binary for your platform from the <a href="https://github.com/i-rocky/pixr/releases/latest">latest release</a>, make it executable and put it on your <code>PATH</code>. Linux and Windows builds are static, with no runtime dependencies. Debian packages are attached too.</p>
+        <div class="code"><pre><span class="c"># verify the downloads</span>
+sha256sum -c SHA256SUMS.txt --ignore-missing</pre><button class="copy" type="button" aria-label="Copy commands"><svg><use href="#i-copy"/></svg></button></div>
+      </div>
+    </div>
+  </div>
 </section>
 
-<section class="wrap" id="icons">
-  <h2>App icons</h2>
-  <p><code>pixr icons</code> turns one square image (1024&times;1024 or larger) into every icon a platform needs:</p>
-  <pre class="snippet">pixr icons logo.png                                  # all platforms into ./icons
-pixr icons logo.png -o build/icons --bg "#1e1e2e" --name myapp
-pixr icons artwork.png --platform ios,android</pre>
-  <table>
-    <tr><th>Platform</th><th>Output</th></tr>
-    <tr><td><code>ios</code></td><td><code>AppIcon.appiconset</code> for an Xcode asset catalog</td></tr>
-    <tr><td><code>macos</code></td><td><code>AppIcon.icns</code> and a mac <code>AppIcon.appiconset</code>, shaped to the macOS icon grid</td></tr>
-    <tr><td><code>icon-composer</code></td><td><code>AppIcon.icon</code> for Xcode 26+ (Liquid Glass on iOS, iPadOS, macOS and watchOS)</td></tr>
-    <tr><td><code>android</code></td><td><code>res/</code> with adaptive, themed (monochrome), round and legacy launcher icons; the Play Store icon</td></tr>
-    <tr><td><code>windows</code></td><td>a <code>.ico</code> with 16 to 256 px images</td></tr>
-    <tr><td><code>linux</code></td><td>a <code>hicolor</code> icon theme tree, 16 to 512 px</td></tr>
-    <tr><td><code>web</code></td><td>favicon, PNG and maskable icons, apple-touch icon, web manifest and the <code>&lt;head&gt;</code> tags</td></tr>
-  </table>
-  <p>A logo with transparency keeps it where the platform allows, and sits on <code>--bg</code> with padding where an icon must be opaque.
-  Opaque artwork is used edge to edge. See the <a href="https://github.com/i-rocky/pixr#app-icons">README</a> for the details.</p>
+<section class="block alt" id="usage">
+  <div class="wrap">
+    <div class="kicker">Usage</div>
+    <h2>Common tasks, one line each.</h2>
+    <p class="section-lede"><code>pixr INPUT OUTPUT [flags]</code>. The output format follows the file extension. Without a size, the image keeps its dimensions and is only converted.</p>
+    <div class="recipes">
+      <div class="recipe"><h3>Convert a phone photo</h3><div class="code"><pre>pixr IMG_0412.HEIC photo.jpg --max 2048</pre><button class="copy" type="button" aria-label="Copy command"><svg><use href="#i-copy"/></svg></button></div></div>
+      <div class="recipe"><h3>Square thumbnail, keep the top</h3><div class="code"><pre>pixr portrait.jpg avatar.webp -s 512x512 -m fill --anchor top</pre><button class="copy" type="button" aria-label="Copy command"><svg><use href="#i-copy"/></svg></button></div></div>
+      <div class="recipe"><h3>Shrink a folder for the web</h3><div class="code"><pre>pixr photos/ -o web/ -f webp --max 1600 --no-upscale</pre><button class="copy" type="button" aria-label="Copy command"><svg><use href="#i-copy"/></svg></button></div></div>
+      <div class="recipe"><h3>Fit an upload limit</h3><div class="code"><pre>pixr scan.png upload.jpg --target-size 300KB</pre><button class="copy" type="button" aria-label="Copy command"><svg><use href="#i-copy"/></svg></button></div></div>
+      <div class="recipe"><h3>Pad a logo onto a square</h3><div class="code"><pre>pixr logo.png square.png -s 1024x1024 -p transparent</pre><button class="copy" type="button" aria-label="Copy command"><svg><use href="#i-copy"/></svg></button></div></div>
+      <div class="recipe"><h3>Convert in a pipeline</h3><div class="code"><pre>curl -s https://example.com/a.png | pixr - -f avif - &gt; a.avif</pre><button class="copy" type="button" aria-label="Copy command"><svg><use href="#i-copy"/></svg></button></div></div>
+    </div>
+
+    <div class="modes" aria-label="Resize modes">
+      <div class="mode">
+        <svg viewBox="0 0 240 120" aria-hidden="true"><rect x="60" y="10" width="120" height="100" rx="4" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="4 4"/><rect x="60" y="30" width="120" height="60" rx="3" fill="#ff7a59"/></svg>
+        <h3><code>fit</code> (default)</h3>
+        <p>Scales up or down to fit inside the box and pads the rest with <code>-p</code>, transparent if you like.</p>
+      </div>
+      <div class="mode">
+        <svg viewBox="0 0 240 120" aria-hidden="true"><rect x="20" y="10" width="200" height="100" rx="3" fill="#ff7a59" fill-opacity=".22"/><rect x="60" y="10" width="120" height="100" rx="3" fill="#ff7a59"/><rect x="60" y="10" width="120" height="100" rx="4" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="4 4"/></svg>
+        <h3><code>fill</code></h3>
+        <p>Covers the box and crops the excess, around the center or the edge set by <code>--anchor</code>.</p>
+      </div>
+      <div class="mode">
+        <svg viewBox="0 0 240 120" aria-hidden="true"><rect x="60" y="10" width="120" height="100" rx="3" fill="#ff7a59"/><rect x="60" y="10" width="120" height="100" rx="4" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="4 4"/></svg>
+        <h3><code>stretch</code></h3>
+        <p>Hits the exact size and ignores the aspect ratio.</p>
+      </div>
+    </div>
+
+    <details class="ref">
+      <summary>All options</summary>
+      <div class="table-wrap">
+        <table>
+          <tr><th>Flag</th><th>What it does</th><th>Default</th></tr>
+          <tr><td><code>-i, --input</code></td><td>Input file, http(s) URL or <code>-</code> for standard input (or the first argument)</td><td>—</td></tr>
+          <tr><td><code>-o, --output</code></td><td>Output file, <code>-</code> for standard output, or a folder for several inputs</td><td>—</td></tr>
+          <tr><td><code>-w, --width</code> / <code>-H, --height</code></td><td>Target width or height; give one to keep the aspect ratio</td><td>from the source</td></tr>
+          <tr><td><code>-s, --size</code></td><td><code>WIDTHxHEIGHT</code>, <code>WIDTHx</code>, <code>xHEIGHT</code> or a percentage like <code>50%</code></td><td>—</td></tr>
+          <tr><td><code>--max</code></td><td>Longest side in pixels</td><td>—</td></tr>
+          <tr><td><code>--no-upscale</code></td><td>Never enlarge; images that already fit keep their size</td><td>off</td></tr>
+          <tr><td><code>-m, --mode</code></td><td><code>fit</code>, <code>fill</code> or <code>stretch</code> when both sides are set</td><td><code>fit</code></td></tr>
+          <tr><td><code>--anchor</code></td><td>Part kept by <code>fill</code>, and placement in <code>fit</code> padding: <code>top</code>, <code>bottom-left</code>, …</td><td><code>center</code></td></tr>
+          <tr><td><code>-q, --quality</code></td><td>JPEG, WebP, AVIF and JPEG XL quality, 1–100</td><td><code>85</code></td></tr>
+          <tr><td><code>--target-size</code></td><td>Highest quality whose file fits, e.g. <code>300KB</code>, <code>1.5MB</code></td><td>—</td></tr>
+          <tr><td><code>--lossless</code></td><td>Lossless WebP, AVIF or JPEG XL</td><td>off</td></tr>
+          <tr><td><code>-f, --format</code></td><td>Output format, overriding the extension</td><td>from the extension</td></tr>
+          <tr><td><code>-p, --pad-color</code></td><td>Padding and background: <code>#RGB</code>, <code>#RRGGBB</code>, <code>#RRGGBBAA</code> or <code>transparent</code></td><td><code>#FFFFFF</code></td></tr>
+          <tr><td><code>-j, --jobs</code></td><td>Images processed at once with several inputs</td><td>CPU count</td></tr>
+        </table>
+      </div>
+    </details>
+  </div>
 </section>
 
-<footer class="wrap">
-  MIT licensed · built by <a href="https://github.com/i-rocky">i-rocky</a> ·
-  <a href="https://github.com/i-rocky/pixr">source on GitHub</a>
+<section class="block" id="icons">
+  <div class="wrap">
+    <div class="kicker">App icons</div>
+    <h2>One logo in, every app icon out.</h2>
+    <p class="section-lede">Start from a square image, 1024&times;1024 or larger. Every generated set is checked in CI against Xcode's asset compiler and Android's build tools.</p>
+    <div class="code" style="max-width:720px; margin-top:26px"><pre><span class="p">$ </span>pixr icons logo.png -o build/icons --bg "#1e1e2e" --name myapp</pre><button class="copy" type="button" data-copy='pixr icons logo.png -o build/icons --bg "#1e1e2e" --name myapp' aria-label="Copy command"><svg><use href="#i-copy"/></svg></button></div>
+    <div class="icon-grid">
+      <div class="plat"><h3>iOS <code>ios</code></h3><p>An <code>AppIcon.appiconset</code> for your asset catalog, opaque as the App Store requires.</p></div>
+      <div class="plat"><h3>macOS <code>macos</code></h3><p><code>.icns</code> and an asset catalog, shaped and shadowed on the macOS icon grid.</p></div>
+      <div class="plat"><h3>Icon Composer <code>icon-composer</code></h3><p>An <code>AppIcon.icon</code> for Xcode 26: Liquid Glass on iOS, iPadOS, macOS and watchOS.</p></div>
+      <div class="plat"><h3>Android <code>android</code></h3><p>Adaptive, themed (monochrome), round and legacy launcher icons for every density, plus the Play Store icon.</p></div>
+      <div class="plat"><h3>Windows <code>windows</code></h3><p>A multi-size <code>.ico</code> from 16 to 256 px.</p></div>
+      <div class="plat"><h3>Linux <code>linux</code></h3><p>A <code>hicolor</code> icon theme tree, 16 to 512 px, ready for <code>/usr/share/icons</code>.</p></div>
+      <div class="plat"><h3>Web <code>web</code></h3><p>Favicon, PNG and maskable icons, apple-touch icon, a web manifest and the <code>&lt;head&gt;</code> tags.</p></div>
+      <div class="plat"><h3>Your choice</h3><p>Pick platforms with <code>--platform ios,android</code>; set <code>--padding</code> and <code>--macos-shape</code>.</p></div>
+    </div>
+    <div class="split">
+      <div>
+        <h3>Logos and artwork, each handled right</h3>
+        <p>A logo with transparency keeps it wherever a platform allows. Where an icon must be opaque, it sits on your <code>--bg</code> color with padding inside the area every mask keeps, and Android gets a monochrome layer for themed icons.</p>
+        <p>Opaque artwork is used edge to edge, since the platforms round it themselves. macOS, which doesn't, gets it cut to the macOS shape with a soft shadow.</p>
+      </div>
+      <div>
+        <h3>Know what you're working with</h3>
+        <div class="code term-out"><pre><span class="p">$ </span>pixr info photo.jpg
+photo.jpg
+  Format:         JPEG
+  Size:           4032x3024
+  Transparency:   no
+  Color profile:  sRGB built-in (588 B)
+  File size:      366.1 KB</pre></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="block alt" id="formats">
+  <div class="wrap">
+    <div class="kicker">Formats</div>
+    <h2>Supported formats</h2>
+    <p class="section-lede">Input formats are detected from the data, so misnamed files and files without an extension work too.</p>
+    <div class="table-wrap">
+      <table>
+        <tr><th>Format</th><th>Read</th><th>Write</th><th>Notes</th></tr>
+        <tr><td>JPEG</td><td class="yes">Yes</td><td class="yes">Yes</td><td>EXIF orientation applied; ICC profile kept</td></tr>
+        <tr><td>PNG</td><td class="yes">Yes</td><td class="yes">Yes</td><td>ICC profile kept</td></tr>
+        <tr><td>WebP</td><td class="yes">Yes</td><td class="yes">Yes</td><td>Animation; lossless mode</td></tr>
+        <tr><td>AVIF</td><td class="yes">Yes</td><td class="yes">Yes</td><td>Animation; lossless mode</td></tr>
+        <tr><td>JPEG XL</td><td class="yes">Yes</td><td class="yes">Yes</td><td>Up to 16 bits per channel; lossless mode</td></tr>
+        <tr><td>GIF</td><td class="yes">Yes</td><td class="yes">Yes</td><td>Animation; adaptive palette</td></tr>
+        <tr><td>TIFF</td><td class="yes">Yes</td><td class="yes">Yes</td><td></td></tr>
+        <tr><td>BMP</td><td class="yes">Yes</td><td class="yes">Yes</td><td></td></tr>
+        <tr><td>ICO</td><td class="yes">Yes</td><td class="yes">Yes</td><td>Every standard size up to the requested one</td></tr>
+        <tr><td>ICNS</td><td class="yes">Yes</td><td class="yes">Yes</td><td>Every slot from 16 px up</td></tr>
+        <tr><td>HEIC / HEIF</td><td class="yes">Yes</td><td class="no">No</td><td>Including 10-bit; rotation applied</td></tr>
+        <tr><td>JPEG 2000</td><td class="no">No</td><td class="no">No</td><td></td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>pixr is MIT licensed · built by <a href="https://github.com/i-rocky">i-rocky</a></span>
+    <nav aria-label="Project links">
+      <a href="https://github.com/i-rocky/pixr">Source</a>
+      <a href="https://github.com/i-rocky/pixr/releases">Releases</a>
+      <a href="https://github.com/i-rocky/pixr/issues">Issues</a>
+      <a href="https://github.com/i-rocky/pixr#readme">Documentation</a>
+    </nav>
+  </div>
 </footer>
 
+<script>
+(() => {
+  // Copy buttons: copy data-copy, or the code block's text without comments and prompts.
+  for (const btn of document.querySelectorAll(".copy")) {
+    btn.addEventListener("click", async () => {
+      let text = btn.dataset.copy;
+      if (!text) {
+        const pre = btn.parentElement.querySelector("pre").cloneNode(true);
+        pre.querySelectorAll(".c, .p").forEach(n => n.remove());
+        text = pre.textContent.replace(/^\n+/, "").trimEnd();
+      }
+      try {
+        await navigator.clipboard.writeText(text);
+        btn.classList.add("done");
+        btn.querySelector("use").setAttribute("href", "#i-check");
+        setTimeout(() => { btn.classList.remove("done"); btn.querySelector("use").setAttribute("href", "#i-copy"); }, 1400);
+      } catch (_) {}
+    });
+  }
+
+  // Install tabs, with arrow-key navigation; preselect the visitor's OS.
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  const select = (tab, focus) => {
+    for (const t of tabs) {
+      const on = t === tab;
+      t.setAttribute("aria-selected", on);
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+    }
+    if (focus) tab.focus();
+  };
+  tabs.forEach((t, i) => {
+    t.addEventListener("click", () => select(t));
+    t.addEventListener("keydown", e => {
+      const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+      if (d) { e.preventDefault(); select(tabs[(i + d + tabs.length) % tabs.length], true); }
+    });
+  });
+  const ua = (navigator.userAgentData && navigator.userAgentData.platform || navigator.platform || navigator.userAgent).toLowerCase();
+  const os = ua.includes("win") ? "windows" : ua.includes("mac") ? "mac" : "linux";
+  const preferred = tabs.find(t => t.dataset.os === os);
+  if (preferred) select(preferred);
+
+  // Show the latest release.
+  fetch("https://api.github.com/repos/i-rocky/pixr/releases/latest")
+    .then(r => r.ok ? r.json() : null)
+    .then(j => { if (j && j.tag_name) document.getElementById("version").textContent = j.tag_name; })
+    .catch(() => {});
+})();
+</script>
 </body>
 </html>
