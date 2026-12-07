@@ -54,7 +54,7 @@ sudo apt update && sudo apt install pixr
 go install github.com/i-rocky/pixr@latest
 ```
 
-HEIC/HEIF support is built with cgo, so `go install` and source builds need a C compiler (for example `gcc` or Xcode's command line tools). Without one (`CGO_ENABLED=0`), pixr builds without HEIC support and everything else works the same.
+HEIC/HEIF support is built with cgo, so `go install` and source builds need a C compiler (for example `gcc` or Xcode's command line tools). Without one (`CGO_ENABLED=0`), pixr builds without HEIC support and everything else works the same. On Windows with MinGW, also set `CGO_CFLAGS` and `CGO_CXXFLAGS` to `-O2 -g -DLIBDE265_STATIC_BUILD`.
 
 ## Usage
 

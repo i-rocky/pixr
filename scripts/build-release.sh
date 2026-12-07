@@ -23,6 +23,10 @@ case "$goos" in
     ;;
   windows)
     ldflags="$ldflags -linkmode external -extldflags -static"
+    # goheif's bundled libde265 marks its API dllimport on any Windows
+    # compiler unless it is told it is being built statically.
+    export CGO_CFLAGS="${CGO_CFLAGS:--O2 -g} -DLIBDE265_STATIC_BUILD"
+    export CGO_CXXFLAGS="${CGO_CXXFLAGS:--O2 -g} -DLIBDE265_STATIC_BUILD"
     ;;
 esac
 

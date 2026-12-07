@@ -20,6 +20,14 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Configure cgo for Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        # See scripts/build-release.sh: libde265 needs LIBDE265_STATIC_BUILD with MinGW.
+        run: |
+          echo "CGO_CFLAGS=-O2 -g -DLIBDE265_STATIC_BUILD" >> "$GITHUB_ENV"
+          echo "CGO_CXXFLAGS=-O2 -g -DLIBDE265_STATIC_BUILD" >> "$GITHUB_ENV"
+
       - name: Check formatting
         if: runner.os == 'Linux'
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
